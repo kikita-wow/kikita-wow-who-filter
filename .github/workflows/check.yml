@@ -1,0 +1,16 @@
+name: Check and package
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv run --no-project --with lupa python tools/check.py . --test tests/scanner.lua
+      - run: python tools/package.py . KikitaWoWWhoFilter dist/kikita-wow-who-filter.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kikita-wow-who-filter-development
+          path: dist/*.zip

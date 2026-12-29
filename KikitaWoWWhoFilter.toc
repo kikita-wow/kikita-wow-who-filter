@@ -1,0 +1,16 @@
+## Interface: 30300
+## Title: Kikita WoW Who Filter
+## Notes: Who list filters and guild invitations. Settings: /kiuf
+## Notes-ruRU: Фильтры списка игроков и приглашение в гильдию. Настройки: /kiuf
+## Author: Kikita13
+## Version: 1.2.0
+## X-Kikita-ID: who-filter
+## X-Kikita-Settings-Version: 1
+## SavedVariables: KikitaWoWUsersFilterDB
+
+Filters.lua
+Scanner.lua
+Core.lua
+Lib/Json.lua
+Lib/SettingsIO.lua
+Settings.lua
