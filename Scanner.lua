@@ -272,7 +272,7 @@ end
 
 function UF.InitScanner()
     UF.Who.Init()
-    local frame = CreateFrame("Frame")
+    local frame = KikitaUI.Frame("Frame")
     local elapsed = 0
     frame:SetScript("OnUpdate",function(_,delta)
         elapsed=elapsed+delta

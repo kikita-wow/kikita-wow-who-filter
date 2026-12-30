@@ -205,6 +205,6 @@ local function install()
     UF.Refresh()
 end
 
-local events=CreateFrame("Frame")
+local events=KikitaUI.Frame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent",install)

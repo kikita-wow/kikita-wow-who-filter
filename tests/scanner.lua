@@ -216,6 +216,46 @@ local function complete(limit)
     while UF.scan.status=='running' and ticks<(limit or 200000) do tick(); ticks=ticks+1 end
     check(ticks<(limit or 200000),'scanner terminates')
 end
+-- Exercise the consumer through the public UI API. Rendering belongs to KikitaWoWUI.
+function methods:SetSize(w,h) self.width=w;self.height=h end
+function methods:SetJustifyV(v) end
+local UI={apiVersion=1}
+KikitaUI=UI
+UI.Frame=CreateFrame
+function UI.Dialog(name,title,w,h)
+    local f=CreateFrame('Frame',name);f:SetSize(w,h);f:Hide();return f
+end
+function UI.Label(parent,text)
+    local f=CreateFrame('FontString',nil,parent);f:SetText(text);return f
+end
+function UI.Button(parent,opts)
+    local f=CreateFrame('Button',nil,parent);f:SetText(opts.label)
+    f:SetScript('OnClick',opts.onClick);return f
+end
+function UI.Segmented(parent,options,value,onChange)
+    local f=CreateFrame('Frame',nil,parent)
+    f.value=value;f.options=options;f.change=onChange
+    function f:SetValue(v) self.value=v end
+    return f
+end
+function UI.RangeSlider(parent,width,label,lo,hi,low,high,onChange)
+    local f=CreateFrame('Frame',nil,parent)
+    f.low=low;f.high=high;f.change=onChange
+    function f:SetValues(a,b) self.low=a;self.high=b end
+    return f
+end
+function UI.Dropdown(parent,width,value,onChange,items)
+    local f=CreateFrame('Frame',nil,parent)
+    f.value=value;f.items=items;f.change=onChange
+    function f:SetValue(v) self.value=v end
+    function f:SetItems(v) self.items=v end
+    return f
+end
+function UI.WithBadge(target,count)
+    local b=CreateFrame('Frame',nil,target)
+    function b:SetCount(v) self.count=v end
+    b:SetCount(count);return b
+end
 assert(loadfile(root..'/Scanner.lua'))('KikitaWoWWhoFilter',UF)
 assert(loadfile(root..'/Core.lua'))('KikitaWoWWhoFilter',UF)
 local event=frames[#frames]
@@ -254,18 +294,29 @@ same(UF.scan.queries,oldQueries,'guild change reuses server results')
 check(UF.visibleCount<expected,'guild filters whole cache')
 UF.OpenSettings()
 local f=KikitaWoWUsersFilterWindow
-menu={}; f.zone.initialize(f.zone,1)
-same(menu[1].text,'Все локации','native selector all zones')
-same(menu[2].text,'Текущая: Леса Вечной Песни','native selector current zone')
-menu[2].func()
-same(f.zone.text,'Леса Вечной Песни','current zone selected in draft')
-menu={}; f.zone.initialize(f.zone,2,{'Стальгорн','Даларан'})
-menu[1].func()
-f.factions[3].scripts.OnClick()
-same(f.zone.text,'Стальгорн','radio preserves selected zone')
+same(f.zone.items[1].label,'Все локации','all zones')
+same(f.zone.items[2].label,'Текущая: Леса Вечной Песни','current zone')
+same(f.zone.items[3].children[1].value,'Даларан','real continent zones')
+f.zone.change('Стальгорн')
+f.factions.change('Horde')
+f.levels.change(15,45)
+UF.OpenSettings()
+same(f.zone.value,'Даларан','reopening retains existing draft display until sync')
 f:Hide()
 same(UF.current.zone,'Даларан','cancel does not apply zone')
-UF.Apply({minLevel=80,maxLevel=80,faction='Alliance',zone='Стальгорн'})
+UF.OpenSettings()
+same(f.zone.value,'Даларан','reopen restores saved zone')
+same(f.factions.value,'Alliance','reopen restores saved faction')
+same(f.levels.low,20,'reopen restores saved minimum')
+local reset
+for _,frame in ipairs(frames) do if frame.text=='Сбросить' then reset=frame end end
+check(reset~=nil,'reset button available')
+reset.scripts.OnClick()
+same(f.factions.value,'ALL','reset changes draft faction')
+same(f.levels.low,1,'reset changes draft level')
+same(f.zone.value,'','reset changes draft zone')
+same(UF.current.zone,'Даларан','reset does not change saved zone')
+f:Hide()UF.Apply({minLevel=80,maxLevel=80,faction='Alliance',zone='Стальгорн'})
 complete()
 same(#UF.scan.rows,160,'name subdivision covers saturated single race/class/level')
 same(UF.scan.status,'complete','name subdivision completeness')

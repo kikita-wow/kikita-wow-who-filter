@@ -1,6 +1,6 @@
-if KikitaSettingsIO and KikitaSettingsIO.apiVersion==1 and (KikitaSettingsIO.revision or 1)>=2 then return end
+if KikitaSettingsIO and KikitaSettingsIO.apiVersion==1 and (KikitaSettingsIO.revision or 1)>=3 then return end
 local H,J=KikitaSettingsIO or {},KikitaSettingsJSON
-H.apiVersion=1;H.revision=2
+H.apiVersion=1;H.revision=3
 KikitaSettingsIO=H
 local function copy(value)
     if value==J.null then return value end
@@ -146,59 +146,6 @@ function H.Commit(batch)
     return true
 end
 
-local window=H.window
-local function label(f,text,x,y,font)
-    local s=f:CreateFontString(nil,"ARTWORK",font or "GameFontHighlightSmall");s:SetPoint("TOPLEFT",x,y);s:SetJustifyH("LEFT");s:SetText(text);return s
-end
 function H.OpenTransfer(importing,onlyId)
-    if not window then
-        local f=CreateFrame("Frame","KikitaWoWTransferWindow",UIParent);window=f;H.window=f
-        f:SetWidth(570);f:SetHeight(470);f:SetPoint("CENTER");f:SetFrameStrata("FULLSCREEN_DIALOG")
-        f:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background",edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",tile=true,tileSize=32,edgeSize=32,insets={left=11,right=12,top=12,bottom=11}})
-        f:SetBackdropColor(0,0,0,1);f:EnableMouse(true);f:SetMovable(true);f:SetClampedToScreen(true)
-        f:RegisterForDrag("LeftButton");f:SetScript("OnDragStart",f.StartMoving);f:SetScript("OnDragStop",f.StopMovingOrSizing)
-        tinsert(UISpecialFrames,"KikitaWoWTransferWindow")
-        local close=CreateFrame("Button",nil,f,"UIPanelCloseButton");close:SetPoint("TOPRIGHT",-6,-6)
-        f.title=label(f,"",22,-20,"GameFontNormalLarge")
-        f.hint=label(f,"",22,-52);f.hint:SetWidth(526);f.hint:SetHeight(48)
-        local background=CreateFrame("Frame",nil,f)
-        background:SetPoint("TOPLEFT",22,-108);background:SetWidth(526);background:SetHeight(220)
-        background:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",tile=true,tileSize=16,edgeSize=12,insets={left=3,right=3,top=3,bottom=3}})
-        background:SetBackdropColor(0,0,0,1)
-        local scroll=CreateFrame("ScrollFrame","KikitaWoWTransferScroll",background,"UIPanelScrollFrameTemplate")
-        scroll:SetPoint("TOPLEFT",8,-8);scroll:SetPoint("BOTTOMRIGHT",-28,8)
-        local box=CreateFrame("EditBox","KikitaWoWTransferText",scroll)
-        f.box=box;box:SetMultiLine(true);box:SetAutoFocus(false);box:SetFontObject(ChatFontNormal);box:SetWidth(480);box:SetHeight(204);box:SetMaxLetters(65536)
-        scroll:SetScrollChild(box)
-        box:SetScript("OnTextChanged",function(self) ScrollingEdit_OnTextChanged(self,scroll);f.batch=nil;if f.apply then f.apply:SetText("Проверить импорт") end end)
-        box:SetScript("OnCursorChanged",ScrollingEdit_OnCursorChanged);box:SetScript("OnUpdate",function(self,delta) ScrollingEdit_OnUpdate(self,delta,scroll) end)
-        box:SetScript("OnEscapePressed",function() f:Hide() end)
-        f.report=label(f,"",22,-344);f.report:SetWidth(526);f.report:SetHeight(70)
-        f.apply=CreateFrame("Button",nil,f,"UIPanelButtonTemplate");f.apply:SetWidth(244);f.apply:SetHeight(24);f.apply:SetPoint("BOTTOMLEFT",22,22)
-        f.apply:SetScript("OnClick",function()
-            if not f.importing then box:SetFocus();box:HighlightText();return end
-            if f.batch and f.batch.source==box:GetText() then
-                local ok,reason=H.Commit(f.batch)
-                if not ok then f.report:SetText(reason);f.batch=nil;f.apply:SetText("Проверить импорт");return end
-                f:Hide();ReloadUI()
-            else
-                local batch,reason=H.Prepare(box:GetText(),f.onlyId);f.batch=batch
-                if not batch then f.report:SetText(reason);return end
-                f.report:SetText(batch.summary);f.apply:SetText("Применить и перезагрузить UI")
-            end
-        end)
-        local done=CreateFrame("Button",nil,f,"UIPanelButtonTemplate");done:SetWidth(120);done:SetHeight(24);done:SetPoint("BOTTOMRIGHT",-22,22);done:SetText("Закрыть");done:SetScript("OnClick",function() f:Hide() end)
-        f:SetScript("OnHide",function() box:ClearFocus();f.batch=nil end)
-    end
-    local f=window;f.importing=importing;f.onlyId=onlyId;f.batch=nil;f.report:SetText("")
-    local module=onlyId and KikitaAddonsRegistry and KikitaAddonsRegistry[onlyId]
-    local scope=module and module.title or "все аддоны Kikita"
-    f.title:SetText((importing and "Импорт: " or "Экспорт: ")..scope)
-    f.hint:SetText(importing and ((onlyId and "Из общего экспорта будут взяты только настройки этого аддона.\n" or "Настройки отсутствующих аддонов будут проигнорированы.\n").."Ctrl+V → проверка → применение и перезагрузка интерфейса.") or "Выделите текст и нажмите Ctrl+C. Сохраните его в текстовом файле.\nМикрофон и пути этого ПК не экспортируются.")
-    local text,reason
-    if not importing then text,reason=H.Export(onlyId) end
-    f.box:SetText(text or "");f.report:SetText(reason or "")
-    f.apply:SetText(importing and "Проверить импорт" or "Выделить всё")
-    f:Show();f:Raise();f.box:SetFocus()
-    if not importing then f.box:HighlightText() end
+    return KikitaUI.OpenTransferWindow(importing,onlyId)
 end

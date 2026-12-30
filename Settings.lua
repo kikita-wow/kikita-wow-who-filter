@@ -27,128 +27,39 @@ function UF.ZoneGroups()
     end
     return groups
 end
-local function widgetName()
-    widgets = widgets + 1
-    return "KikitaWoWUsersFilterWidget" .. widgets
+local UI=KikitaUI
+assert(UI and UI.apiVersion==1,"KikitaWoWUI API 1 required")
+local function label(parent,text,x,y,font)
+    local l=UI.Label(parent,text,nil,nil,font or "GameFontHighlight")
+    l:SetPoint("TOPLEFT",x,y)
+    l:SetJustifyH("LEFT")
+    return l
 end
-
--- Same Blizzard textures, fonts, geometry and widgets as Kikita WoW Voice Input.
-local function label(parent, text, x, y, font)
-    local s = parent:CreateFontString(nil, "ARTWORK", font or "GameFontNormal")
-    s:SetPoint("TOPLEFT", x, y)
-    s:SetJustifyH("LEFT")
-    s:SetText(text)
-    return s
-end
-
-local function button(parent, text, width, x, y)
-    local b = CreateFrame("Button", widgetName(), parent, "UIPanelButtonTemplate")
-    b:SetWidth(width)
-    b:SetHeight(24)
-    b:SetPoint("TOPLEFT", x, y)
-    b:SetText(text)
+local function button(parent,text,width,x,y,click,variant)
+    local b=UI.Button(parent,{label=text,width=width,variant=variant,onClick=click})
+    b:SetPoint("TOPLEFT",x,y)
     return b
 end
-
-local function radio(parent, text, x, y, width, onClick)
-    local b = CreateFrame("CheckButton", widgetName(), parent, "UIRadioButtonTemplate")
-    b:SetWidth(20)
-    b:SetHeight(20)
-    b:SetPoint("TOPLEFT", x, y)
-    b.label = b:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    b.label:SetPoint("LEFT", b, "RIGHT", 4, 0)
-    b.label:SetWidth(width)
-    b.label:SetHeight(14)
-    b.label:SetJustifyH("LEFT")
-    b.label:SetText(text)
-    b:SetHitRectInsets(0, -width, 0, 0)
-    b:SetScript("OnClick", onClick)
-    return b
-end
-
-local function levelBox(parent, x, y)
-    local box = CreateFrame("EditBox", widgetName(), parent, "InputBoxTemplate")
-    box:SetWidth(60)
-    box:SetHeight(24)
-    box:SetPoint("TOPLEFT", x, y)
-    box:SetAutoFocus(false)
-    box:SetNumeric(true)
-    box:SetMaxLetters(2)
-    box:SetScript("OnEscapePressed", function(self) self:ClearFocus(); window:Hide() end)
-    return box
-end
-
-local function sync()
-    for _, r in ipairs(window.factions) do r:SetChecked(r.value == draft.faction) end
-    for _, r in ipairs(window.guilds) do r:SetChecked(r.value == draft.guild) end
-    window.minLevel:SetText(tostring(draft.minLevel))
-    window.maxLevel:SetText(tostring(draft.maxLevel))
-    UIDropDownMenu_SetText(window.zone,draft.zone~="" and draft.zone or "Все локации")
-end
-
-function UF.UpdateScanControls()
-    local scan = UF.scan
-    if WhoFrameWhoButton then WhoFrameWhoButton:SetText(UF.manualView and "К сбору" or (scan.status == "running" and "Стоп" or "Обновить")) end
-    if not UF.scanLabel then return end
-    local text
-    if UF.manualView then text="Ручной /who"
-    elseif scan.status == "running" then text = "Сбор: " .. scan.queries .. " запросов"
-    elseif scan.status == "complete" then text = "Готово: " .. scan.queries .. " запросов"
-    elseif scan.status == "idle" then text = ""
-    else text = "Неполный: " .. scan.queries .. " запросов" end
-    UF.scanLabel:SetText(text)
-    UF.scanLabel:SetTextColor(scan.status == "partial" and 1 or 0.8,scan.status == "partial" and 0.5 or 0.8,0.6)
-    -- A tooltip stays visible while the mouse rests on the button. Refresh it
-    -- on state changes, without reopening hidden or unrelated tooltips.
-    if filterButton and GameTooltip and GameTooltip:IsShown() and GameTooltip:GetOwner()==filterButton then
-        filterButton:GetScript("OnEnter")(filterButton)
+local function zoneItems()
+    local items={{value="",label="Все локации"}}
+    local current=GetRealZoneText()
+    if current and current~="" then items[#items+1]={value=current,label="Текущая: "..current} end
+    for _,group in ipairs(UF.ZoneGroups()) do
+        local children={}
+        for _,zone in ipairs(group.zones) do children[#children+1]={value=zone,label=zone} end
+        if #children>0 then items[#items+1]={label=group.name,children=children} end
     end
+    if draft and draft.zone~="" then items[#items+1]={value=draft.zone,label="Выбрано: "..draft.zone} end
+    return items
 end
-
-function UF.UpdateBadge()
-    if not filterButton then return end
-    local count = UF.Count(UF.current)
-    filterButton.badge.text:SetText(count)
-    if count > 0 then filterButton.badge:Show() else filterButton.badge:Hide() end
+local function sync()
+    window.factions:SetValue(draft.faction)
+    window.guilds:SetValue(draft.guild)
+    window.levels:SetValues(draft.minLevel,draft.maxLevel)
+    window.zone:SetItems(zoneItems())
+    window.zone:SetValue(draft.zone)
 end
-
-function UF.OpenSettings()
-    draft = UF.Copy(UF.current)
-    sync()
-    window:Show()
-    window:Raise()
-end
-
-function UF.BuildSettings()
-    draft=UF.Copy(UF.current)
-    -- The small blank strip below the Who title, above the column headers.
-    filterButton = CreateFrame("Button", "KikitaWoWUsersFilterButton", WhoFrame, "UIPanelButtonTemplate")
-    filterButton:SetWidth(94)
-    filterButton:SetHeight(22)
-    filterButton:SetPoint("TOPRIGHT", WhoFrame, "TOPRIGHT", -43, -45)
-    filterButton:SetText("Фильтры")
-    filterButton:GetFontString():SetPoint("CENTER", 8, 0)
-    local icon = filterButton:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture("Interface\\AddOns\\" .. addonName .. "\\Media\\Filter")
-    icon:SetWidth(16)
-    icon:SetHeight(16)
-    icon:SetPoint("LEFT", 7, 0)
-    local badge = CreateFrame("Frame", nil, filterButton)
-    badge:SetWidth(18)
-    badge:SetHeight(18)
-    badge:SetPoint("TOPRIGHT", 6, 6)
-    badge:SetFrameLevel(filterButton:GetFrameLevel() + 3)
-    local background = badge:CreateTexture(nil, "BACKGROUND")
-    background:SetAllPoints(badge)
-    background:SetTexture("Interface\\AddOns\\" .. addonName .. "\\Media\\Badge")
-    badge.text = badge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    badge.text:SetPoint("CENTER", 0, 0)
-    badge.text:SetTextColor(0.15, 0.08, 0.02)
-    filterButton.badge = badge
-    filterButton:SetScript("OnClick", function()
-        if window:IsShown() then window:Hide() else UF.OpenSettings() end
-    end)
-    filterButton:SetScript("OnEnter", function(self)
+local function showFilterTooltip(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Фильтры игроков")
         GameTooltip:AddLine("Активно: " .. UF.Count(UF.current) .. " из 4", 1, 1, 1)
@@ -166,142 +77,85 @@ function UF.BuildSettings()
             GameTooltip:AddLine("Получено ответов: " .. UF.scan.done .. "; в очереди: " .. #UF.scan.queue,1,1,1,true)
         elseif UF.scan.reason then GameTooltip:AddLine(UF.scan.reason,1,0.6,0.3,true) end
         GameTooltip:Show()
-    end)
-    filterButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    UF.scanLabel = label(WhoFrame,"",80,-49,"GameFontHighlightSmall")
-    UF.scanLabel:SetWidth(155)
-    UF.scanLabel:SetHeight(14)
-
-    local f = CreateFrame("Frame", "KikitaWoWUsersFilterWindow", UIParent)
-    window = f
-    f:Hide()
-    f:SetWidth(400)
-    f:SetHeight(450)
-    f:SetPoint("CENTER")
-    f:SetFrameStrata("DIALOG")
-    f:SetToplevel(true)
-    f:SetBackdrop({
-        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-        edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-        tile = true, tileSize = 32, edgeSize = 32,
-        insets = { left = 11, right = 12, top = 12, bottom = 11 },
-    })
-    f:EnableMouse(true)
-    f:SetMovable(true)
-    f:SetClampedToScreen(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    f:SetScript("OnHide", function()
-        f.minLevel:ClearFocus()
-        f.maxLevel:ClearFocus()
-        CloseDropDownMenus()
-    end)
-    tinsert(UISpecialFrames, "KikitaWoWUsersFilterWindow")
-    local close = CreateFrame("Button", widgetName(), f, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", -6, -6)
-    label(f, "Фильтры игроков", 22, -20, "GameFontNormalLarge")
-    label(f, "Kikita WoW Who Filter", 22, -43, "GameFontHighlightSmall")
-    label(f, "Фракция", 22, -70)
-    f.factions = {}
-    for index, option in ipairs({ { "ALL", "Все" }, { "Alliance", "Альянс" }, { "Horde", "Орда" } }) do
-        local value = option[1]
-        local r = radio(f, option[2], 22 + (index - 1) * 118, -90, 85, function()
-            draft.faction = value
-            sync()
-        end)
-        r.value = value
-        f.factions[#f.factions + 1] = r
     end
-    label(f, "Уровень", 22, -126)
-    label(f, "От", 22, -154, "GameFontHighlight")
-    f.minLevel = levelBox(f, 50, -148)
-    label(f, "до", 130, -154, "GameFontHighlight")
-    f.maxLevel = levelBox(f, 160, -148)
-    label(f, "1–80", 240, -154, "GameFontHighlightSmall")
-    -- Keep edits in the draft so changing a radio never discards typed levels.
-    f.minLevel:SetScript("OnTextChanged", function(self) if draft then draft.minLevel = self:GetText() end end)
-    f.maxLevel:SetScript("OnTextChanged", function(self) if draft then draft.maxLevel = self:GetText() end end)
-    f.minLevel:SetScript("OnTabPressed", function(self) self:ClearFocus(); f.maxLevel:SetFocus() end)
-    f.maxLevel:SetScript("OnTabPressed", function(self) self:ClearFocus(); f.minLevel:SetFocus() end)
-    label(f, "Гильдия", 22, -190)
-    f.guilds = {}
-    for index, option in ipairs({ { "ALL", "Все" }, { "YES", "Есть" }, { "NO", "Нет" } }) do
-        local value = option[1]
-        local r = radio(f, option[2], 22 + (index - 1) * 118, -210, 85, function()
-            draft.guild = value
-            sync()
-        end)
-        r.value = value
-        f.guilds[#f.guilds + 1] = r
+function UF.UpdateScanControls()
+    local scan = UF.scan
+    if WhoFrameWhoButton then WhoFrameWhoButton:SetText(UF.manualView and "К сбору" or (scan.status == "running" and "Стоп" or "Обновить")) end
+    if not UF.scanLabel then return end
+    local text
+    if UF.manualView then text="Ручной /who"
+    elseif scan.status == "running" then text = "Сбор: " .. scan.queries .. " запросов"
+    elseif scan.status == "complete" then text = "Готово: " .. scan.queries .. " запросов"
+    elseif scan.status == "idle" then text = ""
+    else text = "Неполный: " .. scan.queries .. " запросов" end
+    UF.scanLabel:SetText(text)
+    UF.scanLabel:SetTextColor(scan.status == "partial" and 1 or 0.8,scan.status == "partial" and 0.5 or 0.8,0.6)
+    -- A tooltip stays visible while the mouse rests on the button. Refresh it
+    -- on state changes, without reopening hidden or unrelated tooltips.
+    if filterButton and GameTooltip and GameTooltip:IsShown() and GameTooltip:GetOwner()==filterButton then
+        showFilterTooltip(filterButton)
     end
-    label(f,"Локация",22,-246)
-    f.zone = CreateFrame("Frame",widgetName(),f,"UIDropDownMenuTemplate")
-    f.zone:SetPoint("TOPLEFT",6,-263)
-    UIDropDownMenu_SetWidth(f.zone,322)
-    UIDropDownMenu_JustifyText(f.zone,"LEFT")
-    local function chooseZone(zone)
-        draft.zone=zone
-        sync()
-        CloseDropDownMenus()
-    end
-    UIDropDownMenu_Initialize(f.zone,function(_,level,menuList)
-        level=level or 1
-        local function item(text,zone)
-            local info=UIDropDownMenu_CreateInfo()
-            info.text=text
-            info.checked=draft.zone==zone
-            info.func=function() chooseZone(zone) end
-            UIDropDownMenu_AddButton(info,level)
-        end
-        if level==1 then
-            item("Все локации","")
-            local current=GetRealZoneText()
-            if current and current~="" then item("Текущая: "..current,current) end
-            for _,group in ipairs(UF.ZoneGroups()) do
-                local info=UIDropDownMenu_CreateInfo()
-                info.text=group.name
-                info.hasArrow=true
-                info.notCheckable=true
-                info.value=group
-                info.menuList=group.zones
-                UIDropDownMenu_AddButton(info,level)
-            end
-            if draft.zone~="" then item("Выбрано: "..draft.zone,draft.zone) end
-        elseif level==2 then
-            local selected=menuList or UIDROPDOWNMENU_MENU_VALUE
-            local zones=selected and (selected.zones or selected) or {}
-            for _,zone in ipairs(zones) do item(zone,zone) end
-        end
-    end)
-    local hint = label(f, "Выберите локацию или «Все локации». Поиск на сервере.\nСбор большой выборки занимает время.", 22, -310, "GameFontHighlightSmall")
-    hint:SetWidth(356)
-    hint:SetHeight(32)
-    local reset = button(f, "Сбросить", 108, 22, -368)
-    reset:SetScript("OnClick", function()
-        UF.Apply(UF.defaults)
-        draft = UF.Copy(UF.current)
-        sync()
-    end)
-    local cancel = button(f, "Отмена", 108, 146, -368)
-    cancel:SetScript("OnClick", function() f:Hide() end)
-    local apply = button(f, "Применить", 108, 270, -368)
-    local function commit()
-        UF.Apply(draft)
-        f:Hide()
-    end
-    apply:SetScript("OnClick", commit)
-    f.minLevel:SetScript("OnEnterPressed", commit)
-    f.maxLevel:SetScript("OnEnterPressed", commit)
-    button(f,"Экспорт",108,22,-406):SetScript("OnClick",function() KikitaSettingsIO.OpenTransfer(false,"who-filter") end)
-    button(f,"Импорт",108,146,-406):SetScript("OnClick",function() KikitaSettingsIO.OpenTransfer(true,"who-filter") end)
-    WhoFrame:HookScript("OnHide", function() f:Hide() end)
-    SLASH_KIKITAUSERSFILTER1 = "/kiuf"
-    SlashCmdList.KIKITAUSERSFILTER = UF.OpenSettings
-    UF.UpdateBadge()
-    UF.UpdateScanControls()
 end
 
+function UF.UpdateBadge()
+    if filterButton and filterButton.badge then
+        filterButton.badge:SetCount(UF.Count(UF.current))
+    end
+end
+
+function UF.OpenSettings()
+    if not window then return end
+    if window:IsShown() then window:Raise();return end
+    draft=UF.Copy(UF.current)
+    sync()
+    window:Show();window:Raise()
+end
+
+function UF.BuildSettings()
+    if window then return end
+    draft=UF.Copy(UF.current)
+    filterButton=UI.Button(WhoFrame,{label="Фильтры",width=94,iconTex="Interface\\AddOns\\"..addonName.."\\Media\\Filter",
+        onClick=function() UF.OpenSettings() end})
+    KikitaWoWUsersFilterButton=filterButton
+    filterButton:SetPoint("TOPRIGHT",WhoFrame,"TOPRIGHT",-43,-45)
+    filterButton.badge=UI.WithBadge(filterButton,1)
+    filterButton:HookScript("OnEnter",showFilterTooltip)
+    filterButton:HookScript("OnLeave",function() GameTooltip:Hide() end)
+    UF.scanLabel=label(WhoFrame,"",80,-49,"GameFontHighlightSmall")
+    UF.scanLabel:SetWidth(155);UF.scanLabel:SetHeight(14)
+    local f=UI.Dialog("KikitaWoWUsersFilterWindow","Kikita WoW Who Filter",420,410)
+    window=f
+    f:HookScript("OnHide",function() draft=nil end)
+    label(f,"Фракция",22,-58)
+    f.factions=UI.Segmented(f,{{"ALL","Все"},{"Alliance","Альянс"},{"Horde","Орда"}},draft.faction,
+        function(value) if draft then draft.faction=value end end,376)
+    f.factions:SetPoint("TOPLEFT",22,-76)
+    label(f,"Гильдия",22,-120)
+    f.guilds=UI.Segmented(f,{{"ALL","Все"},{"YES","Есть"},{"NO","Нет"}},draft.guild,
+        function(value) if draft then draft.guild=value end end,376)
+    f.guilds:SetPoint("TOPLEFT",22,-138)
+    f.levels=UI.RangeSlider(f,376,"Уровень",1,80,draft.minLevel,draft.maxLevel,
+        function(low,high) if draft then draft.minLevel=low;draft.maxLevel=high end end)
+    f.levels:SetPoint("TOPLEFT",22,-184)
+    label(f,"Локация",22,-240)
+    f.zone=UI.Dropdown(f,376,draft.zone,function(value) if draft then draft.zone=value end end,zoneItems())
+    f.zone:SetPoint("TOPLEFT",22,-258)
+    local hint=label(f,"Поиск выполняется на сервере.",22,-301,"GameFontHighlightSmall")
+    button(f,"Сбросить",110,22,-320,function()
+        draft=UF.Copy(UF.defaults);sync()
+    end)
+    button(f,"Отмена",110,146,-320,function() f:Hide() end)
+    button(f,"Применить",110,270,-320,function()
+        local values=draft
+        if values then UF.Apply(values);f:Hide() end
+    end,"primary")
+    button(f,"Экспорт",110,22,-360,function() KikitaSettingsIO.OpenTransfer(false,"who-filter") end)
+    button(f,"Импорт",110,146,-360,function() KikitaSettingsIO.OpenTransfer(true,"who-filter") end)
+    WhoFrame:HookScript("OnHide",function() f:Hide() end)
+    SLASH_KIKITAUSERSFILTER1="/kiuf"
+    SlashCmdList.KIKITAUSERSFILTER=UF.OpenSettings
+    UF.UpdateBadge();UF.UpdateScanControls()
+end
 KikitaAddonsRegistry=KikitaAddonsRegistry or {}
 function UF.ExportSettings() return UF.Copy(UF.current) end
 function UF.PrepareImport(data,schema)
