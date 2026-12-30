@@ -2,7 +2,7 @@
 
 Серверный поиск и фильтры нативной вкладки «Кто» для WoW 3.3.5a, Interface 30300. **0.2.0 Beta** для тестирования.
 
-**[Скачать менеджер для Windows](https://github.com/kikita-wow/kikita-wow-addon-manager/releases/download/v0.1.0/KikitaWoWAddonManager.exe)** — выберите в нём Who Filter и Addon Center. [Отдельный ZIP аддона](https://github.com/kikita-wow/kikita-wow-who-filter/releases/tag/v0.2.0).
+**[Релизы менеджера для Windows](https://github.com/kikita-wow/kikita-wow-addon-manager/releases)** — выберите в нём Who Filter и Addon Center. [Релизы аддона](https://github.com/kikita-wow/kikita-wow-who-filter/releases).
 
 ## Установка и управление
 
@@ -40,4 +40,4 @@ API `KikitaWho`: Request, UserInfo, CachedUserInfo, CancelTag, On/Off, Stats. О
 
 Обязательные правила: [AGENTS.md](AGENTS.md). Подход к очередям и адаптивному интервалу изучен по [WhoLib](https://github.com/sylvanaar/who-lib); реализация адаптирована для нативного API 3.3.5a, современная библиотека не встроена без изменений.
 
-В ветке main окно фильтров использует общий KikitaUI с сегментами фракции и гильдии, диапазоном уровней и деревом реальных локаций. Без UI аддона работает нативная реализация. Новый интерфейс ещё не проверен в игре и не опубликован отдельным релизом.
+Окно фильтров использует общий KikitaUI с сегментами фракции и гильдии, диапазоном уровней и деревом локаций. Без UI аддона работает нативная реализация. Новый интерфейс ещё требует проверки в игре.

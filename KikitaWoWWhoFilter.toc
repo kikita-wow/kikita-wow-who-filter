@@ -9,10 +9,10 @@
 ## X-Kikita-Settings-Version: 1
 ## SavedVariables: KikitaWoWUsersFilterDB
 
-Lib/UI.lua
-Lib/Json.lua
-Lib/SettingsIO.lua
-Lib/TransferUI.lua
+Lib\UI.lua
+Lib\Json.lua
+Lib\SettingsIO.lua
+Lib\TransferUI.lua
 Filters.lua
 Scanner.lua
 Core.lua
