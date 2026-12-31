@@ -136,7 +136,7 @@ function UF.BuildSettings()
     filterButton:HookScript("OnLeave",function() GameTooltip:Hide() end)
     UF.scanLabel=label(WhoFrame,"",80,-49,"GameFontHighlightSmall")
     UF.scanLabel:SetWidth(155);UF.scanLabel:SetHeight(14)
-    local f=UI.Dialog("KikitaWoWUsersFilterWindow","Фильтры игроков",392,430,"Kikita WoW Who Filter — 0.3.0")
+    local f=UI.Dialog("KikitaWoWUsersFilterWindow","Фильтры игроков",392,430,"Kikita WoW Who Filter — 0.3.1")
     window=f
     f:HookScript("OnHide",function() draft=nil end)
     label(f,"Фракция",16,-66)

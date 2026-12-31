@@ -1,11 +1,11 @@
 -- Generated native fallback from kikita-wow-ui. Do not edit this copy.
-if KikitaUI and KikitaUI.apiVersion==1 and (KikitaUI.revision or 1)>=2 then return end
+if KikitaUI and KikitaUI.apiVersion==1 and (KikitaUI.hasMedia or (KikitaUI.revision or 1)>=3) then return end
 
 do
 local wasFallback=KikitaUI and KikitaUI.hasMedia==false
 KikitaUI = KikitaUI or {}
 KikitaUI.apiVersion=1
-KikitaUI.revision=2
+KikitaUI.revision=3
 local UI = KikitaUI
 UI.hasMedia=false
 UI.wasFallback=wasFallback
@@ -36,10 +36,13 @@ local ADDON = "KikitaWoWUI"
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
-local uid = 0
 local function NextName(prefix)
-    uid = uid + 1
-    return "KUI_" .. prefix .. "_" .. uid
+    local name
+    repeat
+        UI._uid=(UI._uid or 0)+1
+        name="KUI_"..prefix.."_"..UI._uid
+    until not _G[name]
+    return name
 end
 
 -- =============================================================================
@@ -167,6 +170,7 @@ function UI.OnTheme(frame, paint)
     paint(frame)
 end
 function UI.RefreshTheme()
+    if UI.CloseAllMenus then UI.CloseAllMenus() end
     for frame,paint in pairs(painters) do paint(frame) end
 end
 
@@ -338,48 +342,70 @@ local function DrawVPill(frame, fillCol, layer)
 end
 
 local function MakeLabel(parent, text, size, color, fontObj)
-    local fs = parent:CreateFontString(nil, "OVERLAY", fontObj or "GameFontNormal")
+    local object=fontObj or "GameFontNormal"
+    local fs=parent:CreateFontString(nil,"OVERLAY",object)
     fs:SetText(text or "")
-    if size then
-        local font = fs:GetFont()
-        fs:SetFont(font, size, "")
-    end
     local function paint()
-        local p=Pal()
-        local c=(type(color)=="string" and (IsNative() and {1,1,1} or Pal()[color])) or color or (IsNative() and {1,0.82,0} or
-            (fontObj and fontObj:find("GameFontNormal",1,true) and p.gold or p.textMain))
-        fs:SetTextColor(c[1],c[2],c[3],c[4] or 1)
-        fs:SetShadowOffset(IsNative() and 1 or 0,IsNative() and -1 or 0)
+        if IsNative() then
+            fs:SetFontObject(object)
+        else
+            fs:SetFontObject(object)
+            if size then
+                local font=fs:GetFont()
+                fs:SetFont(font,size,"")
+            end
+            local p=Pal()
+            local c=type(color)=="string" and p[color] or color
+            c=c or (object:find("GameFontNormal",1,true) and p.gold or p.textMain)
+            fs:SetTextColor(c[1],c[2],c[3],c[4] or 1)
+            fs:SetShadowOffset(0,0)
+        end
     end
+    fs.SetTone=function(_,tone) color=tone;paint() end
     UI.OnTheme(fs,paint)
     return fs
 end
 
-local function BoxVisible(frame, visible)
-    local b=frame._kuiBox
-    if not b then return end
-    for _,t in pairs(b) do if visible then t:Show() else t:Hide() end end
+local function BoxVisible(frame,visible)
+    local box=frame._kuiBox
+    if not box then return end
+    for _,t in pairs(box) do if visible then t:Show() else t:Hide() end end
 end
 
--- The native skin and the Kikita skin share the same frame and anchors.
+-- Native surfaces use the unmodified Blizzard textures.
+local function NativeSurface(frame,dialog)
+    frame:SetBackdrop({
+        bgFile=dialog and "Interface\\DialogFrame\\UI-DialogBox-Background" or "Interface\\Tooltips\\UI-Tooltip-Background",
+        edgeFile=dialog and "Interface\\DialogFrame\\UI-DialogBox-Border" or "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile=true,tileSize=dialog and 32 or 16,edgeSize=dialog and 32 or 12,
+        insets=dialog and {left=11,right=12,top=12,bottom=11} or {left=3,right=3,top=3,bottom=3}
+    })
+    frame:SetBackdropColor(1,1,1,1)
+    frame:SetBackdropBorderColor(1,1,1,1)
+end
 local function Surface(frame,r,fill,border)
     if IsNative() then
         BoxVisible(frame,false)
-        frame:SetBackdrop({bgFile=WHITE,
-            edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",tile=true,tileSize=16,edgeSize=12,
-            insets={left=3,right=3,top=3,bottom=3}})
-        frame:SetBackdropColor(0.06,0.06,0.06,1)
-        frame:SetBackdropBorderColor(0.55,0.48,0.30,1)
+        NativeSurface(frame,false)
     else
         frame:SetBackdrop(nil)
         DrawRoundedBox(frame,r,fill,border)
         BoxVisible(frame,true)
         if not border then
             local b=frame._kuiBox
-            for _,key in ipairs({"csTL","csTR","csBL","csBR","eTop","eBot","eL","eR"}) do b[key]:Hide() end
+            for _,k in ipairs({"csTL","csTR","csBL","csBR","eTop","eBot","eL","eR"}) do b[k]:Hide() end
         end
     end
 end
+function UI.DividerPaint(line)
+    if IsNative() then
+        line:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-OnlineDivider")
+        line:SetVertexColor(1,1,1,1)
+    else
+        SetSolid(line,Pal().bdSubtle)
+    end
+end
+UI.NativeSurface=NativeSurface
 
 UI.SetSolid = SetSolid
 UI.DrawRoundedBox = DrawRoundedBox
@@ -396,98 +422,190 @@ end
 do
 local UI=KikitaUI
 
-local function color(texture,c)
+local function tint(texture,c)
     texture:SetVertexColor(c[1],c[2],c[3],c[4] or 1)
 end
 
-function UI.Button(parent,opts)
-    opts=opts or {}
+-- The stock control owns all its textures, fonts and pressed/disabled states.
+-- Its sibling renderer is shown only for Kikita themes.
+local function panelButton(parent,opts,segment)
     local h=opts.height or UI.CtrlH(opts.size)
-    local btn=UI.Frame("Button",nil,parent)
-    btn:SetSize(opts.width or (opts.iconOnly and h or 120),h)
-    local nativeTextures={}
-    for i=1,3 do nativeTextures[i]=btn:CreateTexture(nil,"BACKGROUND") end
-    nativeTextures[1]:SetPoint("TOPLEFT");nativeTextures[1]:SetPoint("BOTTOMLEFT");nativeTextures[1]:SetWidth(12)
-    nativeTextures[2]:SetPoint("TOPLEFT",nativeTextures[1],"TOPRIGHT");nativeTextures[2]:SetPoint("BOTTOMRIGHT",nativeTextures[3],"BOTTOMLEFT")
-    nativeTextures[3]:SetPoint("TOPRIGHT");nativeTextures[3]:SetPoint("BOTTOMRIGHT");nativeTextures[3]:SetWidth(12)
-    nativeTextures[1]:SetTexCoord(0,0.25,0,1)
-    nativeTextures[2]:SetTexCoord(0.25,0.75,0,1)
-    nativeTextures[3]:SetTexCoord(0.75,1,0,1)
-    local label=btn:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-    label:SetPoint("CENTER");btn:SetFontString(label)
-    btn:SetText(opts.label or "")
-    local icon
+    local button=UI.Frame("Button",nil,parent)
+    button:SetSize(opts.width or (opts.iconOnly and h or 120),h)
+    local stock=UI.Frame("Button",nil,button,"UIPanelButtonTemplate")
+    button._kuiNative=stock
+    local inset=(segment or opts.iconOnly) and 0 or 3
+    local minHeight=segment and 20 or 22
+    local stockHeight=math.max(minHeight,h-inset*2)
+    stock:SetPoint("CENTER",button,"CENTER",0,0)
+    stock:SetWidth(button:GetWidth());stock:SetHeight(stockHeight)
+    -- The wrapper owns mouse input so dragging and consumer hooks work in both skins.
+    stock:EnableMouse(false)
+
+    local label,icon
+    label=button:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+    local font=label:GetFont()
+    label:SetFont(font,opts.size=="sm" and 11 or 12,"")
+    label:SetJustifyH("CENTER");label:SetJustifyV("MIDDLE")
+    label:SetHeight(16)
     if opts.iconTex then
-        icon=btn:CreateTexture(nil,"OVERLAY")
+        icon=button:CreateTexture(nil,"ARTWORK")
         icon:SetTexture(opts.iconTex)
-        icon:SetSize(14,14)
-        icon:SetPoint("CENTER",opts.iconOnly and 0 or -((label:GetStringWidth() or 0)/2+10),0)
     end
-    local hover,pressed=false,false
-    local function paint()
-        local p=UI.Pal()
-        for _,t in ipairs(nativeTextures) do
-            if UI.IsNative() then
-                local state=not btn:IsEnabled() and "Disabled" or pressed and "Down" or "Up"
-                t:SetTexture("Interface\\Buttons\\UI-Panel-Button-"..state);t:Show()
-            else t:Hide() end
+    local stockIcon
+    if opts.iconTex then
+        stockIcon=stock:CreateTexture(nil,"ARTWORK")
+        stockIcon:SetTexture(opts.iconTex)
+    end
+    local text=opts.label or ""
+    local hover,down,active=false,false,false
+    local function layout()
+        local width=button:GetWidth() or 120
+        stockHeight=math.max(minHeight,(button:GetHeight() or h)-inset*2)
+        stock:SetSize(width,stockHeight)
+        if stockIcon then
+            local n=opts.iconOnly and math.max(12,math.floor(stockHeight*.52)) or 13
+            stockIcon:SetSize(n,n);stockIcon:ClearAllPoints()
+            local fs=stock:GetFontString()
+            if opts.iconOnly or text=="" then
+                stockIcon:SetPoint("CENTER",stock,"CENTER",0,0)
+            else
+                local tw=math.min(fs:GetStringWidth() or 0,math.max(1,width-n-20))
+                fs:ClearAllPoints();fs:SetPoint("CENTER",stock,"CENTER",(n+6)/2,0)
+                fs:SetWidth(tw)
+                stockIcon:SetPoint("RIGHT",fs,"LEFT",-6,0)
+            end
+        elseif stock:GetFontString() then
+            stock:GetFontString():SetWidth(math.max(1,width-12))
         end
+        if label then
+            label:ClearAllPoints()
+            if icon and (opts.iconOnly or text=="") then
+                label:Hide();icon:SetSize(14,14);icon:ClearAllPoints();icon:SetPoint("CENTER",button,"CENTER",0,0)
+            elseif icon then
+                local tw=math.min(label:GetStringWidth() or 0,math.max(1,width-34))
+                label:SetWidth(tw);label:SetPoint("CENTER",button,"CENTER",10,0)
+                icon:SetSize(13,13);icon:ClearAllPoints();icon:SetPoint("RIGHT",label,"LEFT",-6,0)
+            else
+                label:SetWidth(math.max(1,width-14));label:SetPoint("CENTER",button,"CENTER",0,0)
+            end
+        end
+    end
+    button.SetText=function(_,s)
+        text=s or ""
+        stock:SetText((opts.iconOnly and opts.iconTex) and "" or text)
+        if label then label:SetText(text) end
+        layout()
+    end
+    button.GetText=function() return text end
+    local function paint()
         if UI.IsNative() then
-            UI.BoxVisible(btn,false)
-            label:SetTextColor(1,0.82,0,1)
-            label:SetShadowOffset(1,-1)
+            UI.BoxVisible(button,false)
+            if label then label:Hide() end
+            if icon then icon:Hide() end
+            stock:Show()
+            if button:IsEnabled() then stock:Enable() else stock:Disable() end
+            if button:IsEnabled() then
+                stock:SetButtonState(down and "PUSHED" or "NORMAL")
+                if active or hover then stock:LockHighlight() else stock:UnlockHighlight() end
+            end
+            button:SetAlpha(1)
+            return
+        end
+        stock:Hide()
+        local p=UI.Pal()
+        local fill,bd,fg=p.bgElevated,p.bdStrong,p.textMain
+        if segment then
+            fill,bd,fg=active and p.accentSoft or {0,0,0,0},active and p.accentBd or nil,active and p.textMain or p.textMuted
+            if hover and not active then fill,fg=p.bgElevated,p.textMain end
+            if down and not active then fill=p.accentSoft end
         else
-            local fill,bd,fg=p.bgElevated,p.bdStrong,p.textMain
             if opts.variant=="primary" then fill,bd,fg=p.accent,p.accent,{1,1,1}
             elseif opts.variant=="danger" then fill,bd=p.dangerSoft,p.danger
-            elseif opts.variant=="ghost" then fill,bd={0,0,0,0},nil end
-            if hover then bd=p.accentBd;if opts.variant~="primary" then fill=p.bgPanel end end
-            if pressed then fill=p.bgInput end
-            UI.DrawRoundedBox(btn,7,fill,bd)
-            UI.BoxVisible(btn,true)
-            if not bd then
-                local b=btn._kuiBox
-                for _,k in ipairs({"csTL","csTR","csBL","csBR","eTop","eBot","eL","eR"}) do b[k]:Hide() end
+            elseif opts.variant=="ghost" then fill,bd,fg={0,0,0,0},nil,p.accentBd end
+            if hover then
+                if opts.variant=="ghost" then fill=p.bgElevated
+                elseif opts.variant=="danger" then fill,bd=p.danger,p.danger
+                elseif opts.variant=="primary" then bd={0.65,0.80,1,1}
+                else fill,bd=p.bgPanel,p.accentBd end
             end
-            label:SetTextColor(fg[1],fg[2],fg[3],1)
-            label:SetShadowOffset(0,0)
+            if down then
+                if opts.variant=="danger" then fill=p.danger
+                elseif opts.variant~="primary" and opts.variant~="ghost" then fill=p.bgInput end
+            end
         end
-        if icon then color(icon,UI.IsNative() and {1,0.82,0} or p.textMain) end
+        UI.DrawRoundedBox(button,segment and 5 or 7,fill,bd,segment and 1 or nil)
+        UI.BoxVisible(button,true)
+        if not bd then
+            local b=button._kuiBox
+            for _,k in ipairs({"csTL","csTR","csBL","csBR","eTop","eBot","eL","eR"}) do b[k]:Hide() end
+        end
+        if label then
+            label:SetTextColor(fg[1],fg[2],fg[3],fg[4] or 1)
+            label:SetShadowOffset(0,0);label:Show()
+            if icon and (opts.iconOnly or text=="") then label:Hide() end
+            if icon then tint(icon,fg);icon:Show() end
+            label:ClearAllPoints()
+            if icon and not opts.iconOnly and text~="" then
+                label:SetPoint("CENTER",button,"CENTER",9.5,segment and down and -1 or 0)
+            else label:SetPoint("CENTER",button,"CENTER",0,segment and down and -1 or 0) end
+        end
+        button:SetAlpha(not button:IsEnabled() and 0.45 or down and (segment and 0.78 or 0.76) or hover and ((segment and active) and 0.92 or opts.variant=="primary" and 0.94 or 1) or 1)
     end
-    UI.OnTheme(btn,paint)
-    btn:HookScript("OnEnter",function() hover=true;paint() end)
-    btn:HookScript("OnLeave",function() hover=false;pressed=false;paint() end)
-    btn:HookScript("OnMouseDown",function() pressed=true;paint() end)
-    btn:HookScript("OnMouseUp",function() pressed=false;paint() end)
-    btn:HookScript("OnEnable",paint)
-    btn:HookScript("OnDisable",paint)
-    btn:SetScript("OnClick",function(self,mouse)
+    button._kuiSelect=function(v) active=v and true or false;paint() end
+    button.SetSelected=function(_,v) active=v and true or false;paint() end
+    button:HookScript("OnSizeChanged",layout)
+    button:HookScript("OnEnter",function() hover=true;paint() end)
+    button:HookScript("OnLeave",function() hover=false;down=false;paint() end)
+    button:HookScript("OnMouseDown",function() down=true;paint() end)
+    button:HookScript("OnMouseUp",function() down=false;paint() end)
+    button:HookScript("OnEnable",paint);button:HookScript("OnDisable",paint)
+    button:SetScript("OnClick",function(self,mouse)
         UI.CloseAllMenus()
         if opts.onClick then opts.onClick(self,mouse) end
     end)
-    if opts.disabled then btn:Disable();btn:SetAlpha(0.45) end
-    if opts.badge then UI.WithBadge(btn,opts.badge,opts.badgeVariant) end
-    return btn
+    button:SetText(text)
+    if opts.disabled then button:Disable() end
+    UI.OnTheme(button,paint)
+    if opts.badge then UI.WithBadge(button,opts.badge,opts.badgeVariant) end
+    return button
 end
 
+function UI.Button(parent,opts) return panelButton(parent,opts or {},false) end
+
 function UI.CloseButton(parent,onClick)
-    local btn=UI.Frame("Button",nil,parent)
-    btn:SetSize(28,28)
-    local icon=btn:CreateTexture(nil,"OVERLAY")
-    icon:SetSize(12,12);icon:SetPoint("CENTER")
-    icon:SetTexture(UI.MEDIA.."close_x")
-    local hover=false
+    local button=UI.Frame("Button",nil,parent)
+    button:SetSize(34,34)
+    local stock=UI.Frame("Button",nil,button,"UIPanelCloseButton")
+    button._kuiNative=stock
+    stock:SetSize(32,32);stock:SetPoint("CENTER",button,"CENTER",0,0)
+    stock:EnableMouse(false)
+    local icon=button:CreateTexture(nil,"ARTWORK")
+    icon:SetSize(12,12)
+    icon:SetPoint("CENTER",button,"CENTER",0,0)
+    local hover,down=false,false
     local function paint()
-        local p=UI.Pal()
-        UI.Surface(btn,7,hover and p.bgPanel or p.bgElevated,hover and p.accentBd or p.bdStrong)
-        icon:SetTexture(UI.IsNative() and "Interface\\Buttons\\UI-Panel-MinimizeButton-Up" or UI.MEDIA.."close_x")
-        color(icon,UI.IsNative() and {1,0.82,0} or p.textMain)
+        if UI.IsNative() then
+            UI.BoxVisible(button,false);if icon then icon:Hide() end
+            stock:Show()
+            stock:SetButtonState(down and "PUSHED" or "NORMAL")
+            if hover then stock:LockHighlight() else stock:UnlockHighlight() end
+        else
+            stock:Hide()
+            local p=UI.Pal()
+            UI.DrawRoundedBox(button,7,down and p.bgInput or hover and p.bgPanel or p.bgElevated,hover and p.accentBd or p.bdStrong)
+            UI.BoxVisible(button,true)
+            if icon then icon:SetTexture(UI.MEDIA.."close_x");tint(icon,p.textMain);icon:Show();icon:ClearAllPoints()
+                icon:SetPoint("CENTER",button,"CENTER",0,down and -1 or 0) end
+        end
     end
-    UI.OnTheme(btn,paint)
-    btn:SetScript("OnEnter",function() hover=true;paint() end)
-    btn:SetScript("OnLeave",function() hover=false;paint() end)
-    btn:SetScript("OnClick",onClick)
-    return btn
+    button:HookScript("OnEnter",function() hover=true;paint() end)
+    button:HookScript("OnLeave",function() hover=false;down=false;paint() end)
+    button:HookScript("OnMouseDown",function() down=true;paint() end)
+    button:HookScript("OnMouseUp",function() down=false;paint() end)
+    button:SetScript("OnClick",onClick)
+    UI.OnTheme(button,paint)
+    return button
 end
 
 function UI.Segmented(parent,options,value,onChange,width)
@@ -498,30 +616,22 @@ function UI.Segmented(parent,options,value,onChange,width)
     local selected=value
     local buttons={}
     local gap,pad=3,3
-    local w=(width-pad*2-gap*(#options-1))/#options
+    local w=math.floor((width-pad*2-gap*math.max(0,#options-1))/math.max(1,#options))
     local function paint()
-        local p=UI.Pal()
-        UI.Surface(frame,7,p.bgInput,p.bdSubtle)
-        for i,b in ipairs(buttons) do
-            local active=options[i][1]==selected
-            UI.Surface(b,5,active and p.accentSoft or {0,0,0,0},active and p.accentBd or nil)
-            local c=active and p.textMain or p.textMuted
-            if UI.IsNative() then c=active and {1,0.82,0} or {1,1,1} end
-            b.label:SetTextColor(c[1],c[2],c[3],1)
+        if UI.IsNative() then UI.BoxVisible(frame,false)
+        else
+            local p=UI.Pal()
+            UI.DrawRoundedBox(frame,7,p.bgInput,p.bdSubtle);UI.BoxVisible(frame,true)
         end
+        for i,b in ipairs(buttons) do b._kuiSelect(options[i][1]==selected) end
     end
     for i,item in ipairs(options) do
         local key=item[1]
-        local b=UI.Frame("Button",nil,frame)
-        b:SetSize(w,h-pad*2)
-        b:SetPoint("TOPLEFT",pad+(i-1)*(w+gap),-pad)
-        b.label=b:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-        b.label:SetPoint("CENTER");b.label:SetText(item[2])
-        buttons[i]=b
-        b:SetScript("OnClick",function()
-            UI.CloseAllMenus()
+        local b=panelButton(frame,{label=item[2],width=w,height=h-pad*2,onClick=function()
             if selected~=key then selected=key;paint();if onChange then onChange(key) end end
-        end)
+        end},true)
+        b:SetPoint("LEFT",frame,"LEFT",pad+(i-1)*(w+gap),0)
+        buttons[i]=b
     end
     frame.SetValue=function(_,v) selected=v;paint() end
     frame.GetValue=function() return selected end
@@ -533,10 +643,10 @@ function UI.Pill(parent,text,variant)
     local f=UI.Frame("Frame",nil,parent)
     local label=UI.Label(f,text,11,nil,"GameFontHighlightSmall")
     label:SetPoint("CENTER")
-    f:SetSize(math.max(42,(label:GetStringWidth() or 0)+18),22)
+    f:SetSize(math.max(58,(label:GetStringWidth() or 0)+18),22)
     UI.OnTheme(f,function()
         local p=UI.Pal()
-        UI.Surface(f,10,p[(variant or "accent").."Soft"] or p.accentSoft,
+        UI.Surface(f,9,p[(variant or "accent").."Soft"] or p.accentSoft,
             p[(variant or "accent").."Bd"] or p[variant or "accent"] or p.bdSubtle)
     end)
     return f
@@ -550,7 +660,7 @@ function UI.Alert(parent,width,text,variant)
     UI.OnTheme(f,function()
         local p=UI.Pal()
         local v=variant or "warn"
-        UI.Surface(f,7,p[v.."Soft"] or p.warnSoft,p[v] or p.warn)
+        UI.Surface(f,6,p[v.."Soft"] or p.warnSoft,p[v] or p.warn)
     end)
     return f
 end
@@ -560,13 +670,16 @@ function UI.WithBadge(target,count,variant)
     f:SetSize(18,18);f:SetPoint("TOPRIGHT",target,"TOPRIGHT",6,6)
     f:SetFrameLevel(target:GetFrameLevel()+5)
     local bg=f:CreateTexture(nil,"BACKGROUND")
-    bg:SetAllPoints();bg:SetTexture(UI.IsNative() and UI.WHITE or UI.MEDIA.."circle")
+    bg:SetAllPoints()
     local label=f:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-    label:SetPoint("CENTER");label:SetTextColor(1,1,1,1)
+    label:SetPoint("CENTER")
     UI.OnTheme(f,function()
-        local p=UI.Pal()
-        bg:SetTexture(UI.IsNative() and UI.WHITE or UI.MEDIA.."circle")
-        color(bg,p[variant or "accent"] or p.accent)
+        if UI.IsNative() then bg:Hide();label:SetFontObject("GameFontHighlightSmall")
+        else
+            local p=UI.Pal()
+            bg:SetTexture(UI.MEDIA.."circle");tint(bg,p[variant or "accent"] or p.accent);bg:Show()
+            label:SetTextColor(1,1,1,1)
+        end
     end)
     f.SetCount=function(self,n)
         label:SetText(tostring(n or 0))
@@ -576,57 +689,79 @@ function UI.WithBadge(target,count,variant)
     return f
 end
 
-UI.UI_Button=UI.Button
-UI.UI_CloseButton=UI.CloseButton
-UI.UI_Segmented=UI.Segmented
-UI.UI_Pill=UI.Pill
-UI.UI_Alert=UI.Alert
-UI.UI_WithBadge=UI.WithBadge
+UI.UI_Button=UI.Button;UI.UI_CloseButton=UI.CloseButton
+UI.UI_Segmented=UI.Segmented;UI.UI_Pill=UI.Pill
+UI.UI_Alert=UI.Alert;UI.UI_WithBadge=UI.WithBadge
 
 end
 
 do
 local UI=KikitaUI
 
--- A scroll area without Blizzard's arrows or reserved gutter when it fits.
-function UI.Scroll(parent,width,height)
+-- The scroll child stays attached to the same ScrollFrame for every theme.
+-- UIPanelScrollFrameTemplate supplies the native arrows, track and thumb.
+function UI.Scroll(parent,width,height,trackWidth)
+    trackWidth=trackWidth or 8
     local frame=UI.Frame("Frame",nil,parent)
     frame:SetSize(width or 200,height or 100)
-    local sf=UI.Frame("ScrollFrame",nil,frame)
-    sf:SetPoint("TOPLEFT",0,0);sf:SetPoint("BOTTOMRIGHT",0,0)
+    local sf=UI.Frame("ScrollFrame",UI.NextName("Scroll"),frame,"UIPanelScrollFrameTemplate")
+    local native=_G[sf:GetName().."ScrollBar"]
+    local up=_G[sf:GetName().."ScrollBarScrollUpButton"]
+    local dn=_G[sf:GetName().."ScrollBarScrollDownButton"]
     local track=UI.Frame("Frame",nil,frame)
-    track:SetWidth(7);track:SetPoint("TOPRIGHT",0,-2);track:SetPoint("BOTTOMRIGHT",0,2)
+    track:SetWidth(trackWidth);track:SetPoint("TOPRIGHT",0,-2);track:SetPoint("BOTTOMRIGHT",0,2)
     local thumb=UI.Frame("Button",nil,track)
-    thumb:SetWidth(7);thumb:SetHeight(24)
-    local content
-    local function paint()
-        local p=UI.Pal()
-        UI.DrawVPill(track,UI.IsNative() and {0.15,0.15,0.15,1} or p.bdSubtle,"BACKGROUND")
-        UI.DrawVPill(thumb,UI.IsNative() and {0.65,0.56,0.34,1} or p.bdStrong,"ARTWORK")
-    end
+    thumb:SetWidth(trackWidth);thumb:SetHeight(24)
+    local syncing,mode=false,nil
     local function sync()
+        if syncing then return end
+        syncing=true
         local max=sf:GetVerticalScrollRange() or 0
-        local cur=sf:GetVerticalScroll() or 0
-        if max<=1 then
-            track:Hide();sf:ClearAllPoints()
-            sf:SetPoint("TOPLEFT",0,0);sf:SetPoint("BOTTOMRIGHT",0,0)
-            sf:EnableMouseWheel(false)
-            if cur>0 then sf:SetVerticalScroll(0) end
-        else
-            sf:ClearAllPoints()
-            sf:SetPoint("TOPLEFT",0,0);sf:SetPoint("BOTTOMRIGHT",-11,0)
-            sf:EnableMouseWheel(true);track:Show()
+        local cur=math.max(0,math.min(max,sf:GetVerticalScroll() or 0))
+        local nativeMode=UI.IsNative()
+        local overflow=max>1
+        local nextMode=not overflow and "none" or nativeMode and "native" or "custom"
+        if mode~=nextMode then
+            mode=nextMode
+            sf:ClearAllPoints();sf:SetPoint("TOPLEFT",frame,"TOPLEFT",0,0)
+            sf:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",nextMode=="native" and -24 or nextMode=="custom" and -(trackWidth+4) or 0,0)
+        end
+        sf:EnableMouseWheel(overflow)
+        if cur~=(sf:GetVerticalScroll() or 0) then sf:SetVerticalScroll(cur) end
+        if native then
+            if nextMode=="native" then
+                native:Show();native:SetMinMaxValues(0,max);native:SetValueStep(14)
+                if native:GetValue()~=cur then native:SetValue(cur) end
+                if up then if cur<=0.5 then up:Disable() else up:Enable() end end
+                if dn then if cur>=max-0.5 then dn:Disable() else dn:Enable() end end
+            else native:Hide() end
+        end
+        if nextMode=="custom" then
+            track:Show()
             local h=track:GetHeight() or 0
             local view=sf:GetHeight() or 0
-            local th=math.max(20,math.min(h,h*view/(view+max)))
-            thumb:SetHeight(th)
-            thumb:ClearAllPoints()
+            local th=math.max(20,math.min(h,h*view/math.max(1,view+max)))
+            thumb:SetHeight(th);thumb:ClearAllPoints()
             thumb:SetPoint("TOP",track,"TOP",0,-(h-th)*math.max(0,math.min(1,cur/max)))
-        end
+        else track:Hide() end
+        syncing=false
     end
-    frame.scroll=sf;frame.track=track
+    if native then
+        native:SetScript("OnValueChanged",function(_,v)
+            if not syncing then sf:SetVerticalScroll(v or 0) end
+        end)
+    end
+    local function paint()
+        if not UI.IsNative() then
+            local p=UI.Pal()
+            UI.DrawVPill(track,p.bdSubtle,"BACKGROUND")
+            UI.DrawVPill(thumb,p.bdStrong,"ARTWORK")
+        end
+        sync()
+    end
+    frame.scroll=sf;frame.track=track;frame._kuiNative=native
     frame.SetContent=function(_,child)
-        content=child;sf:SetScrollChild(child);sf:UpdateScrollChildRect();sync()
+        sf:SetScrollChild(child);sf:UpdateScrollChildRect();sync()
     end
     frame.SyncScroll=sync
     sf:SetScript("OnScrollRangeChanged",sync)
@@ -658,25 +793,39 @@ function UI.Scroll(parent,width,height)
     thumb:SetScript("OnMouseUp",function(self) self:SetScript("OnUpdate",nil) end)
     thumb:HookScript("OnHide",function(self) self:SetScript("OnUpdate",nil) end)
     UI.OnTheme(frame,paint)
-    track:Hide()
     return frame
 end
 
 function UI.Input(parent,width,text,onChange,numeric,size)
     local box=UI.Frame("Frame",nil,parent)
-    box:SetSize(width,UI.CtrlH(size))
-    local eb=UI.Frame("EditBox",nil,box)
-    eb:SetPoint("TOPLEFT",10,-4);eb:SetPoint("BOTTOMRIGHT",-10,4)
-    eb:SetFontObject("GameFontHighlightSmall")
+    local h=UI.CtrlH(size)
+    box:SetSize(width,h)
+    local name=UI.NextName("Edit")
+    local eb=UI.Frame("EditBox",name,box,"InputBoxTemplate")
+    local pieces={_G[name.."Left"],_G[name.."Middle"],_G[name.."Right"]}
+    local font,fs,flags=eb:GetFont()
+    local r,g,b,a=eb:GetTextColor()
+    local sx,sy=eb:GetShadowOffset()
     eb:SetAutoFocus(false)
     if numeric then eb:SetNumeric(true);eb:SetJustifyH("CENTER") end
     eb:SetText(text or "")
     local function paint()
-        local p=UI.Pal()
-        UI.Surface(box,7,p.bgInput,eb:HasFocus() and p.accentBd or p.bdStrong)
-        local c=UI.IsNative() and {1,1,1} or p.textMain
-        eb:SetTextColor(c[1],c[2],c[3],1)
-        eb:SetShadowOffset(0,0)
+        local native=UI.IsNative()
+        for _,t in pairs(pieces) do if native then t:Show() else t:Hide() end end
+        eb:ClearAllPoints()
+        if native then
+            box:SetBackdrop(nil);UI.BoxVisible(box,false)
+            eb:SetSize(width,math.max(20,h-8));eb:SetPoint("CENTER",box,"CENTER",0,0)
+            eb:SetTextInsets(6,6,0,0)
+            eb:SetFont(font,fs,flags or "");eb:SetTextColor(r or 1,g or 1,b or 1,a or 1)
+            eb:SetShadowOffset(sx or 0,sy or 0)
+        else
+            local p=UI.Pal()
+            UI.Surface(box,7,p.bgInput,eb:HasFocus() and p.accentBd or p.bdStrong)
+            eb:SetPoint("TOPLEFT",box,"TOPLEFT",9,-4);eb:SetPoint("BOTTOMRIGHT",box,"BOTTOMRIGHT",-9,4)
+            eb:SetTextInsets(0,0,0,0);eb:SetFontObject("GameFontHighlightSmall")
+            eb:SetTextColor(p.textMain[1],p.textMain[2],p.textMain[3],1);eb:SetShadowOffset(0,0)
+        end
     end
     UI.OnTheme(box,paint)
     eb:SetScript("OnEditFocusGained",function(self) UI.State.activeEditBox=self;paint() end)
@@ -696,7 +845,7 @@ end
 function UI.TextArea(parent,width,minHeight,maxHeight,text,onChange)
     local box=UI.Frame("Frame",nil,parent)
     box:SetSize(width,minHeight)
-    local scroll=UI.Scroll(box,width-16,minHeight-16)
+    local scroll=UI.Scroll(box,width-16,minHeight-16,6)
     scroll:ClearAllPoints()
     scroll:SetPoint("TOPLEFT",8,-8);scroll:SetPoint("BOTTOMRIGHT",-8,8)
     local eb=UI.Frame("EditBox",nil,scroll.scroll)
@@ -709,27 +858,25 @@ function UI.TextArea(parent,width,minHeight,maxHeight,text,onChange)
         for _ in raw:gmatch("\n") do lines=lines+1 end
         box:SetHeight(math.max(minHeight,math.min(maxHeight,lines*15+18)))
         eb:SetWidth(width-22)
-        scroll.scroll:UpdateScrollChildRect()
-        scroll:SyncScroll()
-        if scroll.track:IsShown() then
-            eb:SetWidth(width-33)
-            scroll.scroll:UpdateScrollChildRect()
+        scroll.scroll:UpdateScrollChildRect();scroll:SyncScroll()
+        if (scroll.scroll:GetVerticalScrollRange() or 0)>1 then
+            eb:SetWidth(width-(UI.IsNative() and 46 or 33));scroll.scroll:UpdateScrollChildRect()
         end
     end
-    UI.OnTheme(box,function()
+    local function paint()
         local p=UI.Pal()
         UI.Surface(box,7,p.bgInput,eb:HasFocus() and p.accentBd or p.bdStrong)
-        local c=UI.IsNative() and {1,1,1} or p.textMain
-        eb:SetTextColor(c[1],c[2],c[3],1);eb:SetShadowOffset(0,0)
-    end)
-    eb:SetScript("OnEditFocusGained",function(self)
-        UI.State.activeEditBox=self
-        local p=UI.Pal();UI.Surface(box,7,p.bgInput,p.accentBd)
-    end)
-    eb:SetScript("OnEditFocusLost",function(self)
-        if UI.State.activeEditBox==self then UI.State.activeEditBox=nil end
-        local p=UI.Pal();UI.Surface(box,7,p.bgInput,p.bdStrong)
-    end)
+        if UI.IsNative() then
+            eb:SetFontObject("GameFontHighlightSmall")
+        else
+            eb:SetFontObject("GameFontHighlightSmall")
+            eb:SetTextColor(p.textMain[1],p.textMain[2],p.textMain[3],1);eb:SetShadowOffset(0,0)
+        end
+    end
+    local ready=false
+    UI.OnTheme(box,function() paint();if ready then resize() end end)
+    eb:SetScript("OnEditFocusGained",function(self) UI.State.activeEditBox=self;paint() end)
+    eb:SetScript("OnEditFocusLost",function(self) if UI.State.activeEditBox==self then UI.State.activeEditBox=nil end;paint() end)
     eb:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
     eb:SetScript("OnTextChanged",function(self,user) if user and onChange then onChange(self:GetText()) end;resize() end)
     eb:SetScript("OnCursorChanged",function(_,_,y,_,h)
@@ -740,14 +887,12 @@ function UI.TextArea(parent,width,minHeight,maxHeight,text,onChange)
         elseif -y+h>cur+(sf:GetHeight() or 0) then sf:SetVerticalScroll(-y+h-(sf:GetHeight() or 0)) end
     end)
     box.editBox=eb;box.scroll=scroll
-    box:EnableMouse(true)
-    box:SetScript("OnMouseDown",function() eb:SetFocus() end)
+    box:EnableMouse(true);box:SetScript("OnMouseDown",function() eb:SetFocus() end)
     box:HookScript("OnHide",function() eb:ClearFocus() end)
-    scroll:SetContent(eb);resize()
+    scroll:SetContent(eb);ready=true;resize()
     return box
 end
-UI.UI_Input=UI.Input
-UI.UI_TextArea=UI.TextArea
+UI.UI_Input=UI.Input;UI.UI_TextArea=UI.TextArea
 
 end
 
@@ -756,98 +901,183 @@ local UI=KikitaUI
 
 function UI.Check(parent,label,checked,onChange,radio)
     local row=UI.Frame("Frame",nil,parent)
-    row:SetSize(300,26)
+    row:SetSize(300,24)
+    local native=UI.Frame("CheckButton",UI.NextName("Check"),row,radio and "UIRadioButtonTemplate" or "UICheckButtonTemplate")
+    native._kuiStock=true
+    native:SetSize(24,24);native:SetPoint("LEFT",row,"LEFT",0,0)
     local btn=UI.Frame("Button",nil,row)
-    btn:SetSize(18,18);btn:SetPoint("LEFT",2,0)
+    btn:SetSize(18,18);btn:SetPoint("LEFT",row,"LEFT",2,0)
     local icon=btn:CreateTexture(nil,"OVERLAY")
-    icon:SetSize(radio and 8 or 14,radio and 8 or 14);icon:SetPoint("CENTER")
-    icon:SetTexture(radio and UI.MEDIA.."circle" or "Interface\\Buttons\\UI-CheckBox-Check")
+    icon:SetSize(radio and 8 or 16,radio and 8 or 16)
+    icon:SetPoint("CENTER",btn,"CENTER",0,0)
     local text=UI.Label(row,label,12,nil,"GameFontHighlightSmall")
-    text:SetPoint("LEFT",btn,"RIGHT",8,0)
+    text:SetPoint("LEFT",row,"LEFT",28,0)
     local value=checked and true or false
-    local hover=false
+    local hover,down=false,false
     local function paint()
-        local p=UI.Pal()
-        UI.Surface(btn,radio and 9 or 4,value and p.accent or p.bgInput,hover and p.accentBd or p.bdStrong)
-        if radio then icon:SetTexture(UI.IsNative() and UI.WHITE or UI.MEDIA.."circle") end
-        if value then icon:Show() else icon:Hide() end
-    end
-    UI.OnTheme(btn,paint)
-    btn:SetHitRectInsets(0,-math.max(80,(text:GetStringWidth() or 0)+14),-3,-3)
-    btn:SetScript("OnEnter",function() hover=true;paint() end)
-    btn:SetScript("OnLeave",function() hover=false;paint() end)
-    btn:SetScript("OnClick",function()
-        UI.CloseAllMenus()
-        if not radio or not value then
-            value=radio and true or not value;paint()
-            if onChange then onChange(value) end
+        text:ClearAllPoints();text:SetPoint("LEFT",row,"LEFT",UI.IsNative() and 30 or 28,0)
+        native:SetChecked(value)
+        local hit=math.max(120,(text:GetStringWidth() or 0)+16)
+        native:SetHitRectInsets(0,-hit,0,0)
+        btn:SetHitRectInsets(0,-hit,-3,-3)
+        if UI.IsNative() then
+            native:Show();btn:Hide()
+            return
         end
+        native:Hide();btn:Show()
+        local p=UI.Pal()
+        local fill=value and p.accent or hover and p.bgElevated or p.bgInput
+        UI.DrawRoundedBox(btn,5,fill,value and p.accent or hover and p.accentBd or p.bdStrong)
+        UI.BoxVisible(btn,true)
+        if icon then
+            icon:SetTexture(radio and UI.MEDIA.."circle" or "Interface\\Buttons\\UI-CheckBox-Check")
+            if not radio then icon:SetDesaturated(true) end
+            icon:SetVertexColor(1,1,1,1)
+            if value then icon:Show() else icon:Hide() end
+        end
+        btn:SetAlpha(down and 0.76 or hover and value and 0.90 or 1)
+    end
+    local function change(v)
+        UI.CloseAllMenus()
+        if radio then v=true end
+        if value~=v then value=v;paint();if onChange then onChange(value) end end
+    end
+    native:SetScript("OnClick",function(self)
+        if radio and value then self:SetChecked(true);return end
+        change(self:GetChecked() and true or false)
     end)
+    btn:SetScript("OnClick",function() change(not value) end)
+    btn:HookScript("OnEnter",function() hover=true;paint() end)
+    btn:HookScript("OnLeave",function() hover=false;down=false;paint() end)
+    btn:HookScript("OnMouseDown",function() down=true;paint() end)
+    btn:HookScript("OnMouseUp",function() down=false;paint() end)
     row.SetChecked=function(_,v) value=v and true or false;paint() end
     row.GetChecked=function() return value end
+    UI.OnTheme(row,paint)
     return row
 end
-function UI.Radio(parent,label,checked,onChange)
-    return UI.Check(parent,label,checked,onChange,true)
-end
+function UI.Radio(parent,label,checked,onChange) return UI.Check(parent,label,checked,onChange,true) end
 
 local function slider(parent,width,label,minV,maxV,step,lo,hi,onChange)
     local frame=UI.Frame("Frame",nil,parent)
-    frame:SetSize(width,48)
-    local title=UI.Label(frame,label,13,nil,"GameFontHighlightSmall")
-    title:SetPoint("TOPLEFT",0,0)
-    local badge=UI.Frame("Frame",nil,frame)
-    badge:SetSize(64,20);badge:SetPoint("TOPRIGHT",0,1)
-    local value=UI.Label(badge,"",11,nil,"GameFontHighlightSmall")
-    value:SetPoint("CENTER")
+    frame:SetSize(width,46)
+    local title=UI.Label(frame,label,12,"textMain","GameFontNormalSmall")
+    title:SetPoint("TOPLEFT",frame,"TOPLEFT",0,0)
+    local value=UI.Label(frame,"",12,"textMain","GameFontHighlightSmall")
+    value:SetPoint("TOPRIGHT",frame,"TOPRIGHT",0,0)
     local bar=UI.Frame("Frame",nil,frame)
-    bar:SetSize(width,28);bar:SetPoint("BOTTOMLEFT",0,0)
+    bar:SetSize(width,24);bar:SetPoint("BOTTOMLEFT",frame,"BOTTOMLEFT",0,0)
     local track=bar:CreateTexture(nil,"BACKGROUND")
-    track:SetHeight(5);track:SetPoint("LEFT",8,0);track:SetPoint("RIGHT",-8,0)
     local fill=bar:CreateTexture(nil,"BORDER")
-    fill:SetHeight(5)
+    local nativeBar=UI.Frame("Frame",nil,bar)
+    nativeBar:SetAllPoints(bar)
+    local nativeSlider
+    if hi==nil then
+        local name=UI.NextName("Slider")
+        nativeSlider=UI.Frame("Slider",name,bar,"OptionsSliderTemplate")
+        nativeSlider:SetSize(width,24);nativeSlider:SetPoint("CENTER",bar,"CENTER",0,0)
+        nativeSlider:SetMinMaxValues(minV,maxV);nativeSlider:SetValueStep(step)
+        for _,suffix in ipairs({"Low","High","Text"}) do
+            local region=_G[name..suffix]
+            if region then region:Hide() end
+        end
+        nativeSlider:Hide()
+    end
+    local stockBackdrop={
+        bgFile="Interface\\Buttons\\UI-SliderBar-Background",
+        edgeFile="Interface\\Buttons\\UI-SliderBar-Border",
+        tile=true,tileSize=8,edgeSize=8,insets={left=3,right=3,top=7,bottom=7}
+    }
     local function thumb()
         local b=UI.Frame("Button",nil,bar)
-        b:SetSize(16,16)
-        local tex=b:CreateTexture(nil,"OVERLAY")
-        tex:SetAllPoints();tex:SetTexture(UI.MEDIA.."circle")
-        b.tex=tex
+        local stock=b:CreateTexture(nil,"OVERLAY")
+        stock:SetAllPoints(b);stock:SetTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+        local custom=b:CreateTexture(nil,"ARTWORK")
+        custom:SetAllPoints(b)
+        b.stock=stock;b.custom=custom
         return b
     end
     local lower=thumb()
     local upper=hi and thumb() or nil
     local function clamp(v)
+        v=tonumber(v) or minV
         return math.max(minV,math.min(maxV,math.floor((v-minV)/step+0.5)*step+minV))
     end
-    lo=clamp(lo or minV);if hi then hi=math.max(lo,clamp(hi)) end
-    local function x(v) return (v-minV)/math.max(1,maxV-minV)*(width-16) end
-    local function sync()
-        local a=upper and x(lo) or 0
-        local b=upper and x(hi) or x(lo)
-        lower:ClearAllPoints();lower:SetPoint("LEFT",bar,"LEFT",x(lo),0)
-        if upper then upper:ClearAllPoints();upper:SetPoint("LEFT",bar,"LEFT",x(hi),0) end
-        fill:ClearAllPoints();fill:SetPoint("LEFT",bar,"LEFT",a+8,0);fill:SetWidth(math.max(1,b-a))
-        value:SetText(upper and (tostring(lo).."-"..tostring(hi)) or tostring(lo))
+    lo=clamp(lo);if hi then hi=math.max(lo,clamp(hi)) end
+    local function thumbSize() return UI.IsNative() and 24 or 16 end
+    local function x(v)
+        local n=thumbSize()
+        return (v-minV)/math.max(1,maxV-minV)*math.max(0,width-n)
     end
-    local function paint()
-        local p=UI.Pal()
-        UI.Surface(badge,9,p.bgDialog,p.bdSubtle)
-        UI.SetSolid(track,p.bdSubtle);UI.SetSolid(fill,p.accent)
-        for _,b in ipairs(upper and {lower,upper} or {lower}) do
-            b.tex:SetTexture(UI.IsNative() and "Interface\\Buttons\\UI-SliderBar-Button-Horizontal" or UI.MEDIA.."circle")
-            b.tex:SetVertexColor(p.accent[1],p.accent[2],p.accent[3],1)
+    local settingNative=false
+    local function sync()
+        local n=thumbSize()
+        local function place(b,v)
+            b:SetSize(n,n);b:ClearAllPoints();b:SetPoint("LEFT",bar,"LEFT",x(v),0)
+        end
+        place(lower,lo);if upper then place(upper,hi) end
+        local a=upper and x(lo)+n/2 or 4
+        local b=upper and x(hi)+n/2 or x(lo)+n/2
+        fill:ClearAllPoints();fill:SetPoint("LEFT",bar,"LEFT",a,0);fill:SetWidth(math.max(1,b-a))
+        value:SetText(upper and (tostring(lo).."-"..tostring(hi)) or tostring(lo))
+        if nativeSlider then
+            settingNative=true;nativeSlider:SetValue(lo);settingNative=false
         end
     end
+    local function paint()
+        if UI.IsNative() then
+            if nativeSlider then nativeSlider:Show();nativeBar:Hide()
+            else nativeBar:SetBackdrop(stockBackdrop);nativeBar:Show() end
+            if track then track:Hide() end
+            fill:Hide()
+        else
+            local p=UI.Pal()
+            nativeBar:Hide();if nativeSlider then nativeSlider:Hide() end
+            track:Show();track:SetHeight(5)
+            track:ClearAllPoints();track:SetPoint("LEFT",bar,"LEFT",0,0);track:SetPoint("RIGHT",bar,"RIGHT",0,0)
+            UI.SetSolid(track,p.bdSubtle)
+            fill:Show();fill:SetHeight(5);UI.SetSolid(fill,p.accent)
+        end
+        for _,b in ipairs(upper and {lower,upper} or {lower}) do
+            if UI.IsNative() and nativeSlider then
+                b:Hide()
+            elseif UI.IsNative() then
+                b:Show()
+                b.stock:Show();if b.custom then b.custom:Hide() end
+            else
+                b:Show()
+                b.stock:Hide();b.custom:SetTexture(UI.MEDIA.."circle");b.custom:Show()
+                local p=UI.Pal().accent;b.custom:SetVertexColor(p[1],p[2],p[3],1)
+            end
+        end
+        sync()
+    end
+    if nativeSlider then
+        nativeSlider:SetScript("OnValueChanged",function(_,v)
+            if settingNative or not UI.IsNative() then return end
+            local nextValue=clamp(v)
+            if lo~=nextValue then lo=nextValue;sync();if onChange then onChange(lo) end end
+        end)
+        frame._kuiNative=nativeSlider
+    end
+    local dragging,dragWhich=false,nil
     local function update(which)
         local left=bar:GetLeft()
         if not left then return end
+        local n=thumbSize()
         local cx=GetCursorPosition()/bar:GetEffectiveScale()
-        local pct=math.max(0,math.min(1,(cx-left-8)/math.max(1,width-16)))
+        local pct=math.max(0,math.min(1,(cx-left-n/2)/math.max(1,width-n)))
         local v=clamp(minV+pct*(maxV-minV))
         local a,b=lo,hi
-        if upper and lo==hi and v<lo then lo=v
-        elseif upper and lo==hi and v>hi then hi=v
-        elseif which==upper and upper then hi=math.max(lo,v)
+        if dragging then
+            which=dragWhich
+            if not which and upper then
+                which=v<lo and lower or v>hi and upper or nil
+                dragWhich=which
+            end
+            if not which then return end
+        end
+        if which==upper and upper then hi=math.max(lo,v)
         else lo=upper and math.min(v,hi) or v end
         if lo~=a or hi~=b then
             sync()
@@ -855,22 +1085,21 @@ local function slider(parent,width,label,minV,maxV,step,lo,hi,onChange)
         end
     end
     for _,b in ipairs(upper and {lower,upper} or {lower}) do
-        b:SetScript("OnMouseDown",function(self) update(self);self:SetScript("OnUpdate",function() update(self) end) end)
-        b:SetScript("OnMouseUp",function(self) self:SetScript("OnUpdate",nil) end)
-        b:HookScript("OnHide",function(self) self:SetScript("OnUpdate",nil) end)
+        b:SetScript("OnMouseDown",function(self)
+            dragging=true;dragWhich=self
+            if upper and lo==hi then dragWhich=nil end
+            update(self);self:SetScript("OnUpdate",function() update(self) end)
+        end)
+        b:SetScript("OnMouseUp",function(self) dragging=false;dragWhich=nil;self:SetScript("OnUpdate",nil) end)
+        b:HookScript("OnHide",function(self) dragging=false;dragWhich=nil;self:SetScript("OnUpdate",nil) end)
     end
     bar:EnableMouse(true)
     bar:SetScript("OnMouseDown",function()
-        if not upper then update(lower)
-        else
-            local left=bar:GetLeft()
-            if not left then return end
-            local cx=GetCursorPosition()/bar:GetEffectiveScale()-left-8
-            update(math.abs(cx-x(lo))<math.abs(cx-x(hi)) and lower or upper)
-        end
+        local left=bar:GetLeft()
+        if not left then return end
+        local cx=GetCursorPosition()/bar:GetEffectiveScale()-left-thumbSize()/2
+        update(upper and (math.abs(cx-x(lo))<math.abs(cx-x(hi)) and lower or upper) or lower)
     end)
-    UI.OnTheme(frame,paint)
-    sync()
     if upper then
         frame.SetValues=function(_,a,b) lo=clamp(a);hi=math.max(lo,clamp(b));sync() end
         frame.GetValues=function() return lo,hi end
@@ -878,6 +1107,7 @@ local function slider(parent,width,label,minV,maxV,step,lo,hi,onChange)
         frame.SetValue=function(_,v) lo=clamp(v);sync() end
         frame.GetValue=function() return lo end
     end
+    UI.OnTheme(frame,paint)
     return frame
 end
 function UI.Slider(parent,width,label,minV,maxV,step,value,onChange)
@@ -910,15 +1140,25 @@ function UI.Dropdown(parent,width,value,onSelect,items)
     local selected=value
     local trigger=UI.Frame("Button",nil,parent)
     trigger:SetSize(width,UI.CtrlH())
+    local native=UI.Frame("Frame",UI.NextName("Dropdown"),trigger,"UIDropDownMenuTemplate")
+    trigger._kuiNative=native
+    UIDropDownMenu_SetWidth(native,math.max(20,width-32))
+    native:SetPoint("CENTER",trigger,"CENTER",0,0)
     local label=UI.Label(trigger,"",12,nil,"GameFontHighlightSmall")
-    label:SetPoint("LEFT",10,0);label:SetWidth(math.max(20,width-34));label:SetJustifyH("LEFT")
+    label:SetPoint("LEFT",11,0);label:SetWidth(math.max(20,width-37));label:SetJustifyH("LEFT")
     local arrow=trigger:CreateTexture(nil,"OVERLAY")
-    arrow:SetSize(12,12);arrow:SetPoint("RIGHT",-9,0)
+    arrow:SetSize(12,12);arrow:SetPoint("RIGHT",-10,0)
     local hover=false
     local function paint()
+        if UI.IsNative() then
+            UI.BoxVisible(trigger,false);trigger:SetBackdrop(nil)
+            label:Hide();arrow:Hide();native:Show()
+            return
+        end
+        native:Hide();label:Show();arrow:Show()
         local p=UI.Pal()
         UI.Surface(trigger,7,p.bgInput,hover and p.accentBd or p.bdStrong)
-        arrow:SetTexture(UI.IsNative() and "Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Up" or UI.MEDIA.."chevron_down")
+        arrow:SetTexture(UI.MEDIA.."chevron_down")
         arrow:SetVertexColor(p.textMuted[1],p.textMuted[2],p.textMuted[3],1)
     end
     local function find(nodes,key)
@@ -929,11 +1169,28 @@ function UI.Dropdown(parent,width,value,onSelect,items)
             elseif item.value==key then return item.label end
         end
     end
-    local function sync() label:SetText(find(data,selected) or tostring(selected or "Выберите")) end
+    local function sync()
+        local text=find(data,selected) or tostring(selected or "Выберите")
+        label:SetText(text);UIDropDownMenu_SetText(native,text)
+    end
     local function choose(key)
         selected=key;sync();UI.CloseAllMenus()
         if onSelect then onSelect(key) end
     end
+    UIDropDownMenu_Initialize(native,function(_,level,menuList)
+        for _,item in ipairs((level or 1)==1 and data or menuList or {}) do
+            local info=UIDropDownMenu_CreateInfo()
+            info.text=item.label
+            if item.children then
+                info.hasArrow=true;info.notCheckable=true;info.menuList=item.children
+            else
+                info.checked=item.value==selected
+                local key=item.value
+                info.func=function() choose(key) end
+            end
+            UIDropDownMenu_AddButton(info,level)
+        end
+    end)
     local root=UI.Frame("Frame",nil,UIParent)
     root:SetFrameStrata("FULLSCREEN_DIALOG");root:SetClampedToScreen(true);root:Hide()
     local sub=UI.Frame("Frame",nil,UIParent)
@@ -941,18 +1198,19 @@ function UI.Dropdown(parent,width,value,onSelect,items)
     sub:SetClampedToScreen(true);sub:Hide()
     local function setup(popup)
         local scroll=UI.Scroll(popup,200,100)
-        scroll:ClearAllPoints();scroll:SetPoint("TOPLEFT",5,-5);scroll:SetPoint("BOTTOMRIGHT",-5,5)
+        scroll:ClearAllPoints();scroll:SetPoint("TOPLEFT",4,-4);scroll:SetPoint("BOTTOMRIGHT",-4,4)
         local content=UI.Frame("Frame",nil,scroll.scroll)
         scroll:SetContent(content)
         popup.scroll=scroll;popup.content=content;popup.rows={}
         UI.OnTheme(popup,function()
-            local p=UI.Pal();UI.Surface(popup,7,p.bgDialog,p.bdStrong)
+            if UI.IsNative() then UI.BoxVisible(popup,false);popup:SetBackdrop(nil)
+            else local p=UI.Pal();UI.Surface(popup,7,p.bgDialog,p.bdStrong) end
         end)
     end
     setup(root);setup(sub)
     local function render(popup,nodes,w)
-        popup:SetSize(w,math.min(#nodes*30+10,math.max(60,UIParent:GetHeight()-24)))
-        popup.content:SetSize(w-10,#nodes*30)
+        popup:SetSize(w,math.min(#nodes*26+8,math.max(60,UIParent:GetHeight()-24)))
+        popup.content:SetSize(w-8,#nodes*26)
         popup.scroll.scroll:SetVerticalScroll(0)
         for _,r in ipairs(popup.rows) do r:Hide() end
         for i,item in ipairs(nodes) do
@@ -960,14 +1218,14 @@ function UI.Dropdown(parent,width,value,onSelect,items)
             if not row then
                 row=UI.Frame("Button",nil,popup.content)
                 row.label=UI.Label(row,"",12,nil,"GameFontHighlightSmall")
-                row.label:SetPoint("LEFT",8,0);row.label:SetJustifyH("LEFT")
+                row.label:SetPoint("LEFT",10,0);row.label:SetJustifyH("LEFT")
                 row.arrow=row:CreateTexture(nil,"OVERLAY")
                 row.arrow:SetSize(11,11);row.arrow:SetPoint("RIGHT",-8,0)
                 row:SetScript("OnEnter",function(self)
                     local p=UI.Pal();UI.Surface(self,5,p.accentSoft,nil)
                     if popup==root then
                         if self.item.children then
-                            render(sub,self.item.children,math.max(205,w))
+                            render(sub,self.item.children,210)
                             sub:ClearAllPoints()
                             local right=self:GetRight()
                             if right and right+sub:GetWidth()+4>(UIParent:GetWidth() or 0) then
@@ -984,7 +1242,7 @@ function UI.Dropdown(parent,width,value,onSelect,items)
                 popup.rows[i]=row
             end
             row.item=item
-            row:SetSize(w-12,28);row:ClearAllPoints();row:SetPoint("TOPLEFT",1,-(i-1)*30)
+            row:SetSize(w-8,24);row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-(i-1)*26)
             row.label:SetWidth(w-42);row.label:SetText(item.label)
             local p=UI.Pal()
             local c=item.value==selected and p.gold or p.textMain
@@ -1002,9 +1260,10 @@ function UI.Dropdown(parent,width,value,onSelect,items)
     trigger:SetScript("OnEnter",function() hover=true;paint() end)
     trigger:SetScript("OnLeave",function() hover=false;paint() end)
     trigger:SetScript("OnClick",function(self)
+        if UI.IsNative() then return end
         if root:IsShown() then UI.CloseAllMenus();return end
         UI.CloseAllMenus()
-        render(root,data,math.max(205,math.min(360,width)))
+        render(root,data,math.max(20,math.min(width,UIParent:GetWidth()-24)))
         root:ClearAllPoints()
         local up=UIParent:GetHeight()-(self:GetTop() or 0)
         local down=self:GetBottom() or 0
@@ -1094,7 +1353,7 @@ function UI.Dialog(name,title,width,height,subtitle)
     end)
     local heading=UI.Label(f,title,16,nil,"GameFontNormalLarge")
     heading:SetPoint("TOPLEFT",16,-16)
-    local sub=UI.Label(f,subtitle or "",12,nil,"GameFontHighlightSmall")
+    local sub=UI.Label(f,subtitle or "",12,"textMuted","GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT",16,-38)
     local line=f:CreateTexture(nil,"ARTWORK")
     line:SetHeight(1)
@@ -1111,14 +1370,11 @@ function UI.Dialog(name,title,width,height,subtitle)
         local p=UI.Pal()
         if UI.IsNative() then
             UI.BoxVisible(f,false)
-            f:SetBackdrop({bgFile=UI.WHITE,
-                edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",tile=true,tileSize=32,edgeSize=32,
-                insets={left=11,right=12,top=12,bottom=11}})
-            f:SetBackdropColor(0.06,0.06,0.06,1)
+            UI.NativeSurface(f,true)
         else
             f:SetBackdrop(nil);UI.DrawRoundedBox(f,10,p.bgDialog,p.bdStrong);UI.BoxVisible(f,true)
         end
-        UI.SetSolid(line,UI.IsNative() and {0.55,0.48,0.30,1} or p.bdSubtle)
+        UI.DividerPaint(line)
     end)
     layoutHeader()
     f:Hide()

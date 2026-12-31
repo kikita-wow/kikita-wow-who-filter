@@ -1,6 +1,6 @@
 local UI=KikitaUI
-if UI.transferRevision and UI.transferRevision>=4 then return end
-UI.transferRevision=4
+if UI.transferRevision and UI.transferRevision>=5 then return end
+UI.transferRevision=5
 local window
 local function pretty(raw)
     if not raw then return "" end
@@ -75,8 +75,11 @@ function UI.OpenTransferWindow(importing,onlyId)
                 if #lines==3 then break end
             end
             report:SetText(table.concat(lines,"\n"))
-            if isError then local c=UI.Pal().danger;report:SetTextColor(c[1],c[2],c[3],1)
-            else local c=UI.Pal().textMuted;report:SetTextColor(c[1],c[2],c[3],1) end
+            if report.SetTone then report:SetTone(isError and "danger" or "textMuted")
+            else
+                local c=UI.Pal()[isError and "danger" or "textMuted"]
+                report:SetTextColor(c[1],c[2],c[3],1)
+            end
             if text and text~="" then report:Show() else report:Hide() end
             layout()
         end
@@ -91,7 +94,8 @@ function UI.OpenTransferWindow(importing,onlyId)
     f:SetTitle(importing and "Импорт настроек" or "Экспорт настроек")
     f:SetSubtitle(entry and entry.title or "Все аддоны Kikita")
     f.note:SetText(importing and "Вставьте JSON через Ctrl+V и нажмите «Импортировать»." or
-        "Нажмите Ctrl+C, чтобы скопировать выделенный JSON. Микрофон и пути компьютера не экспортируются.")
+        ("Нажмите Ctrl+C, чтобы скопировать выделенный JSON."..
+            (onlyId=="voice-input" and " Микрофон и пути компьютера не экспортируются." or "")))
     f.apply:SetText(importing and "Импортировать" or "Выделить всё")
     f.reload:Hide()
     f.apply:SetWidth(importing and 160 or 508)
