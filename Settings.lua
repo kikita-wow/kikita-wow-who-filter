@@ -103,12 +103,25 @@ function UF.UpdateBadge()
     end
 end
 
+local function saveGuild(value)
+    if UF.current.guild==value then return end
+    UF.current.guild=value
+    KikitaWoWUsersFilterDB=UF.Copy(UF.current)
+    if UF.UpdateBadge then UF.UpdateBadge() end
+    UF.Refresh()
+end
+function UF.RefreshSettings()
+    if window and window:IsShown() then
+        draft=UF.Copy(UF.current)
+        sync()
+    end
+end
 function UF.OpenSettings()
     if not window then return end
-    if window:IsShown() then window:Raise();return end
+    if window:IsShown() then UI.FocusDialog(window);return end
     draft=UF.Copy(UF.current)
     sync()
-    window:Show();window:Raise()
+    window:Show();UI.FocusDialog(window)
 end
 
 function UF.BuildSettings()
@@ -123,39 +136,49 @@ function UF.BuildSettings()
     filterButton:HookScript("OnLeave",function() GameTooltip:Hide() end)
     UF.scanLabel=label(WhoFrame,"",80,-49,"GameFontHighlightSmall")
     UF.scanLabel:SetWidth(155);UF.scanLabel:SetHeight(14)
-    local f=UI.Dialog("KikitaWoWUsersFilterWindow","Kikita WoW Who Filter",420,410)
+    local f=UI.Dialog("KikitaWoWUsersFilterWindow","Фильтры игроков",392,430,"Kikita WoW Who Filter — 0.3.0")
     window=f
     f:HookScript("OnHide",function() draft=nil end)
-    label(f,"Фракция",22,-58)
+    label(f,"Фракция",16,-66)
     f.factions=UI.Segmented(f,{{"ALL","Все"},{"Alliance","Альянс"},{"Horde","Орда"}},draft.faction,
-        function(value) if draft then draft.faction=value end end,376)
-    f.factions:SetPoint("TOPLEFT",22,-76)
-    label(f,"Гильдия",22,-120)
-    f.guilds=UI.Segmented(f,{{"ALL","Все"},{"YES","Есть"},{"NO","Нет"}},draft.guild,
-        function(value) if draft then draft.guild=value end end,376)
-    f.guilds:SetPoint("TOPLEFT",22,-138)
-    f.levels=UI.RangeSlider(f,376,"Уровень",1,80,draft.minLevel,draft.maxLevel,
+        function(value) if draft then draft.faction=value end end,360)
+    f.factions:SetPoint("TOPLEFT",16,-85)
+    f.levels=UI.RangeSlider(f,360,"Уровень",1,80,draft.minLevel,draft.maxLevel,
         function(low,high) if draft then draft.minLevel=low;draft.maxLevel=high end end)
-    f.levels:SetPoint("TOPLEFT",22,-184)
-    label(f,"Локация",22,-240)
-    f.zone=UI.Dropdown(f,376,draft.zone,function(value) if draft then draft.zone=value end end,zoneItems())
-    f.zone:SetPoint("TOPLEFT",22,-258)
-    local hint=label(f,"Поиск выполняется на сервере.",22,-301,"GameFontHighlightSmall")
-    button(f,"Сбросить",110,22,-320,function()
-        draft=UF.Copy(UF.defaults);sync()
-    end)
-    button(f,"Отмена",110,146,-320,function() f:Hide() end)
-    button(f,"Применить",110,270,-320,function()
-        local values=draft
-        if values then UF.Apply(values);f:Hide() end
-    end,"primary")
-    button(f,"Экспорт",110,22,-360,function() KikitaSettingsIO.OpenTransfer(false,"who-filter") end)
-    button(f,"Импорт",110,146,-360,function() KikitaSettingsIO.OpenTransfer(true,"who-filter") end)
+    f.levels:SetPoint("TOPLEFT",16,-131)
+    label(f,"Гильдия",16,-188)
+    f.guilds=UI.Segmented(f,{{"ALL","Все"},{"YES","Есть"},{"NO","Нет"}},draft.guild,
+        function(value) if draft then draft.guild=value;saveGuild(value) end end,360)
+    f.guilds:SetPoint("TOPLEFT",16,-207)
+    label(f,"Локация",16,-253)
+    f.zone=UI.Dropdown(f,360,draft.zone,function(value) if draft then draft.zone=value end end,zoneItems())
+    f.zone:SetPoint("TOPLEFT",16,-272)
+    local hint=UI.Label(f,"Изменения фракции, уровня и локации требуют поиска.",11,"textMuted","GameFontHighlightSmall")
+    hint:SetPoint("TOPLEFT",16,-312)
+    local reset=UI.Button(f,{label="Сбросить",width=108,onClick=function()
+        if not draft then return end
+        draft=UF.Copy(UF.defaults);saveGuild(draft.guild);sync()
+    end})
+    reset:SetPoint("TOPLEFT",16,-330)
+    local apply=UI.Button(f,{label="Применить",width=160,variant="primary",onClick=function()
+        if draft then UF.Apply(draft);draft=UF.Copy(UF.current);sync() end
+    end})
+    apply:SetPoint("TOPRIGHT",-16,-330)
+    local ex=UI.Button(f,{label="Экспорт",width=176,onClick=function() KikitaSettingsIO.OpenTransfer(false,"who-filter") end})
+    ex:SetPoint("BOTTOMLEFT",16,12)
+    local im=UI.Button(f,{label="Импорт",width=176,onClick=function() KikitaSettingsIO.OpenTransfer(true,"who-filter") end})
+    im:SetPoint("BOTTOMRIGHT",-16,12)
     WhoFrame:HookScript("OnHide",function() f:Hide() end)
     SLASH_KIKITAUSERSFILTER1="/kiuf"
     SlashCmdList.KIKITAUSERSFILTER=UF.OpenSettings
     UF.UpdateBadge();UF.UpdateScanControls()
 end
+UI.RegisterView("who-filter",function()
+    KikitaWoWUsersFilterDB=KikitaWoWUsersFilterDB or UF.Copy(UF.current)
+    return KikitaWoWUsersFilterDB
+end,function() return UI.CaptureDialog(window) end,function(state)
+    UF.OpenSettings();UI.RestoreDialog(window,state)
+end)
 KikitaAddonsRegistry=KikitaAddonsRegistry or {}
 function UF.ExportSettings() return UF.Copy(UF.current) end
 function UF.PrepareImport(data,schema)
@@ -176,7 +199,7 @@ function UF.PrepareImport(data,schema)
     local saved=KikitaWoWUsersFilterDB and UF.Copy(KikitaWoWUsersFilterDB)
     local function assign(value,db)
         UF.current=UF.Copy(value);KikitaWoWUsersFilterDB=db and UF.Copy(db)
-        UF.UpdateBadge();UF.Refresh();return true
+        UF.UpdateBadge();UF.Refresh();UF.RefreshSettings();return true
     end
     return {summary="Users Filter: фракция, уровень, гильдия и локация.",apply=function() return assign(normalized,normalized) end,
         rollback=function() return assign(old,saved) end}

@@ -1,6 +1,6 @@
-if KikitaSettingsIO and KikitaSettingsIO.apiVersion==1 and (KikitaSettingsIO.revision or 1)>=3 then return end
+if KikitaSettingsIO and KikitaSettingsIO.apiVersion==1 and (KikitaSettingsIO.revision or 1)>=4 then return end
 local H,J=KikitaSettingsIO or {},KikitaSettingsJSON
-H.apiVersion=1;H.revision=3
+H.apiVersion=1;H.revision=4
 KikitaSettingsIO=H
 local function copy(value)
     if value==J.null then return value end
@@ -113,6 +113,9 @@ function H.Prepare(text,onlyId)
             if not ok then return nil,id..": "..tostring(plan) end
             if not plan then return nil,id..": "..tostring(reason) end
             if type(plan)~="table" or type(plan.apply)~="function" or type(plan.rollback)~="function" then return nil,id..": неверный план импорта" end
+            -- Older Voice installations also need ReloadUI to flush SavedVariables
+            -- for the desktop companion to read the imported preferences.
+            if id=="voice-input" then plan.requiresReload=true end
             local exported,exportError=snapshot(entry)
             if not exported then return nil,id..": "..tostring(exportError) end
             plan.before=exported;plan.entry=entry
@@ -120,7 +123,7 @@ function H.Prepare(text,onlyId)
         elseif not onlyId then skipped[#skipped+1]=id end
     end
     if #plans==0 then return nil,"В экспорте нет настроек установленных аддонов" end
-    if #skipped>0 then summary[#summary+1]="Не установлены, будут пропущены: "..table.concat(skipped,", ") end
+    if #skipped>0 then table.insert(summary,1,"Не установлены, будут пропущены: "..table.concat(skipped,", ")) end
     return {plans=plans,summary=table.concat(summary,"\n"),source=text}
 end
 function H.Commit(batch)

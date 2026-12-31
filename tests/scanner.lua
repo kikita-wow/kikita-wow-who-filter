@@ -221,6 +221,8 @@ function methods:SetSize(w,h) self.width=w;self.height=h end
 function methods:SetJustifyV(v) end
 local UI={apiVersion=1}
 KikitaUI=UI
+function UI.RegisterView() end
+function UI.FocusDialog() end
 UI.Frame=CreateFrame
 function UI.Dialog(name,title,w,h)
     local f=CreateFrame('Frame',name);f:SetSize(w,h);f:Hide();return f
