@@ -3,7 +3,7 @@ const path = require('path');
 const {lua, lauxlib, lualib, to_luastring, to_jsstring} = require('fengari');
 const parse = require('luaparse');
 const root = path.resolve(__dirname, '..');
-for (const name of ['Core.lua','Filters.lua','Scanner.lua','Settings.lua']) {
+for (const name of ['Core.lua','Filters.lua','Scanner.lua','Settings.lua','Locales/enUS.lua','Locales/ruRU.lua','Lib/Locale.lua','Lib/Locale-enUS.lua','Lib/Locale-ruRU.lua']) {
     parse.parse(fs.readFileSync(path.join(root,name),'utf8'), {luaVersion:'5.1'});
 }
 const L = lauxlib.luaL_newstate();

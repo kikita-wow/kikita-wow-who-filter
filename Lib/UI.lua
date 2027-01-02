@@ -1,11 +1,12 @@
 -- Generated native fallback from kikita-wow-ui. Do not edit this copy.
-if KikitaUI and KikitaUI.apiVersion==1 and (KikitaUI.hasMedia or (KikitaUI.revision or 1)>=3) then return end
+if KikitaUI and KikitaUI.apiVersion==1 and (KikitaUI.hasMedia or (KikitaUI.revision or 1)>=4) then return end
+local function T(...) return KikitaLocale.Shared(...) end
 
 do
 local wasFallback=KikitaUI and KikitaUI.hasMedia==false
 KikitaUI = KikitaUI or {}
 KikitaUI.apiVersion=1
-KikitaUI.revision=3
+KikitaUI.revision=4
 local UI = KikitaUI
 UI.hasMedia=false
 UI.wasFallback=wasFallback
@@ -1170,7 +1171,7 @@ function UI.Dropdown(parent,width,value,onSelect,items)
         end
     end
     local function sync()
-        local text=find(data,selected) or tostring(selected or "Выберите")
+        local text=find(data,selected) or tostring(selected or T("ui.choose"))
         label:SetText(text);UIDropDownMenu_SetText(native,text)
     end
     local function choose(key)
@@ -1431,7 +1432,7 @@ function UI.RegisterView(id,getStore,capture,restore)
     views[id]={id=id,store=getStore,capture=capture,restore=restore}
 end
 function UI.Reload()
-    if InCombatLockdown() then return nil,"Перезагрузка недоступна в бою" end
+    if InCombatLockdown() then return nil,T("ui.reloadCombat") end
     local stores={}
     for _,view in pairs(views) do
         local store=view.store()
@@ -1456,7 +1457,7 @@ function UI.Keybind(parent, value, onChange, width)
         button:EnableKeyboard(false)
         button:UnregisterEvent("PLAYER_REGEN_DISABLED")
         button:SetScript("OnKeyDown",nil)
-        button:SetText("Клавиша "..current)
+        button:SetText(T("ui.key",tostring(current)))
         if capture then capture:Hide() end
         if UI.cancelCapture==stop then UI.cancelCapture=nil end
     end
@@ -1469,11 +1470,11 @@ function UI.Keybind(parent, value, onChange, width)
         stop()
         if onChange then onChange(current) end
     end
-    button=UI.Button(parent,{label="Клавиша "..current,width=width or 240,onClick=function()
+    button=UI.Button(parent,{label=T("ui.key",tostring(current)),width=width or 240,onClick=function()
         if InCombatLockdown() then return end
         if UI.cancelCapture then UI.cancelCapture() end
         UI.cancelCapture=stop
-        button:SetText("Нажмите клавишу")
+        button:SetText(T("ui.pressKey"))
         button:EnableKeyboard(true)
         button:RegisterEvent("PLAYER_REGEN_DISABLED")
         button:SetScript("OnKeyDown",function(_,key) captured(key) end)

@@ -1,37 +1,27 @@
 local _, UF = ...
-local LETTERS = {}
-for letter in ("abcdefghijklmnopqrstuvwxyzабвгдеёжзийклмнопрстуфхцчшщъыьэюя"):gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-    LETTERS[#LETTERS + 1] = letter
+local L=UF.L
+local LETTERS, gameByLocale = {}, {}
+for _,game in ipairs(UF.game) do
+    gameByLocale[game.locale]=game
+    for letter in game.letters:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        LETTERS[#LETTERS + 1] = letter
+    end
 end
+-- Same order as the race names in Locales.
 local raceData = {
-    { "Human", "Человек", "Alliance", "WARRIOR PALADIN ROGUE PRIEST DEATHKNIGHT MAGE WARLOCK" },
-    { "Dwarf", "Дворф", "Alliance", "WARRIOR PALADIN HUNTER ROGUE PRIEST DEATHKNIGHT" },
-    { "Night Elf", "Ночной эльф", "Alliance", "WARRIOR HUNTER ROGUE PRIEST DEATHKNIGHT DRUID" },
-    { "Gnome", "Гном", "Alliance", "WARRIOR ROGUE DEATHKNIGHT MAGE WARLOCK" },
-    { "Draenei", "Дреней", "Alliance", "WARRIOR PALADIN HUNTER PRIEST DEATHKNIGHT SHAMAN MAGE" },
-    { "Orc", "Орк", "Horde", "WARRIOR HUNTER ROGUE DEATHKNIGHT SHAMAN WARLOCK" },
-    { "Undead", "Нежить", "Horde", "WARRIOR ROGUE PRIEST DEATHKNIGHT MAGE WARLOCK" },
-    { "Tauren", "Таурен", "Horde", "WARRIOR HUNTER DEATHKNIGHT SHAMAN DRUID" },
-    { "Troll", "Тролль", "Horde", "WARRIOR HUNTER ROGUE PRIEST DEATHKNIGHT SHAMAN MAGE" },
-    { "Blood Elf", "Эльф крови", "Horde", "PALADIN HUNTER ROGUE PRIEST DEATHKNIGHT MAGE WARLOCK" },
-}
-local classes = {
-    WARRIOR={"Warrior","Воин"}, PALADIN={"Paladin","Паладин"}, HUNTER={"Hunter","Охотник"},
-    ROGUE={"Rogue","Разбойник"}, PRIEST={"Priest","Жрец"}, DEATHKNIGHT={"Death Knight","Рыцарь смерти"},
-    SHAMAN={"Shaman","Шаман"}, MAGE={"Mage","Маг"}, WARLOCK={"Warlock","Чернокнижник"}, DRUID={"Druid","Друид"},
+    { faction="Alliance", classes="WARRIOR PALADIN ROGUE PRIEST DEATHKNIGHT MAGE WARLOCK" }, -- Human
+    { faction="Alliance", classes="WARRIOR PALADIN HUNTER ROGUE PRIEST DEATHKNIGHT" }, -- Dwarf
+    { faction="Alliance", classes="WARRIOR HUNTER ROGUE PRIEST DEATHKNIGHT DRUID" }, -- Night Elf
+    { faction="Alliance", classes="WARRIOR ROGUE DEATHKNIGHT MAGE WARLOCK" }, -- Gnome
+    { faction="Alliance", classes="WARRIOR PALADIN HUNTER PRIEST DEATHKNIGHT SHAMAN MAGE" }, -- Draenei
+    { faction="Horde", classes="WARRIOR HUNTER ROGUE DEATHKNIGHT SHAMAN WARLOCK" }, -- Orc
+    { faction="Horde", classes="WARRIOR ROGUE PRIEST DEATHKNIGHT MAGE WARLOCK" }, -- Undead
+    { faction="Horde", classes="WARRIOR HUNTER DEATHKNIGHT SHAMAN DRUID" }, -- Tauren
+    { faction="Horde", classes="WARRIOR HUNTER ROGUE PRIEST DEATHKNIGHT SHAMAN MAGE" }, -- Troll
+    { faction="Horde", classes="PALADIN HUNTER ROGUE PRIEST DEATHKNIGHT MAGE WARLOCK" }, -- Blood Elf
 }
 UF.scan = { status = "idle", rows = {}, byName = {}, queries = 0, done = 0, queue = {}, nextAt = 0 }
-local raceAliases = {
-    [1]={"Human","Человек"}, [2]={"Dwarf","Дворф","Дворфийка"},
-    [3]={"Night Elf","Ночной эльф","Ночная эльфийка"}, [4]={"Gnome","Гном","Гномка"},
-    [5]={"Draenei","Дреней","Дренейка"}, [6]={"Orc","Орк","Орчиха"},
-    [7]={"Undead","Scourge","Нежить"}, [8]={"Tauren","Таурен","Тауренка"},
-    [9]={"Troll","Тролль","Троллиха"}, [10]={"Blood Elf","Эльф крови","Эльфийка крови"},
-}
-local raceIndex = {}
-for index,names in pairs(raceAliases) do
-    for _,name in ipairs(names) do raceIndex[name]=index end
-end
+local raceIndex = UF.raceIndex
 
 local function matchesJob(row,job)
     return row.level and row.level>=job.low and row.level<=job.high
@@ -54,12 +44,12 @@ local function clone(job)
 end
 
 function UF.Query(job, scope)
-    local locale = GetLocale() == "ruRU" and 2 or 1
+    local game = gameByLocale[GetLocale()] or gameByLocale.enUS
     local parts = { tostring(job.low) .. "-" .. tostring(job.high) }
     if scope.zone ~= "" then parts[#parts+1] = (WHO_TAG_ZONE or "z-") .. quote(scope.zone) end
-    if job.race then parts[#parts+1] = (WHO_TAG_RACE or "r-") .. quote(raceData[job.race][locale]) end
+    if job.race then parts[#parts+1] = (WHO_TAG_RACE or "r-") .. quote(game.races[job.race][1]) end
     if job.class then
-        local name = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[job.class] or classes[job.class][locale]
+        local name = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[job.class] or game.classes[job.class]
         parts[#parts+1] = (WHO_TAG_CLASS or "c-") .. quote(name)
     end
     if job.token and job.token ~= "" then parts[#parts+1] = (WHO_TAG_NAME or "n-") .. quote(job.token) end
@@ -95,13 +85,13 @@ local function children(job, scan)
     elseif not job.race then
         job.partition="races"
         for index, race in ipairs(raceData) do
-            if scan.scope.faction == "ALL" or scan.scope.faction == race[3] then
+            if scan.scope.faction == "ALL" or scan.scope.faction == race.faction then
                 local child = clone(job); child.race = index; add(child)
             end
         end
     elseif not job.class then
         job.partition="classes"
-        for class in raceData[job.race][4]:gmatch("%S+") do
+        for class in raceData[job.race].classes:gmatch("%S+") do
             if class ~= "DEATHKNIGHT" or job.high >= 55 then
                 local child = clone(job); child.class=class; add(child)
             end
@@ -167,8 +157,8 @@ local function finish(scan)
         if not exhausted(job) then missing = true; break end
     end
     scan.status = missing and "partial" or "complete"
-    if missing then scan.reason="Не все переполненные группы удалось собрать полностью"
-    elseif scan.failed>0 then scan.reason="Не получены ответы на часть запросов" end
+    if missing then scan.reason=L("scan.incomplete")
+    elseif scan.failed>0 then scan.reason=L("scan.missing") end
     scan.finished = GetTime()
     if UF.Who then UF.Who.Emit("scan_finished",{status=scan.status,count=#scan.rows,queries=scan.queries}) end
     notify()
@@ -178,7 +168,7 @@ function UF.StopScan(reason)
     local scan = UF.scan
     if scan.status ~= "running" then return end
     scan.status = "stopped"
-    scan.reason = reason or "Сбор остановлен"
+    scan.reason = reason or L("scan.stopped")
     -- The reply has no request ID. Do not assign a late reply to a new scan.
     if UF.Who then UF.Who.CancelTag(scan.tag) end
     scan.pending = nil
@@ -197,7 +187,7 @@ function UF.StartScan(fresh)
     if scope.faction ~= "ALL" then
         queue = {}
         for index,race in ipairs(raceData) do
-            if race[3] == scope.faction then
+            if race.faction == scope.faction then
                 local job = clone(root)
                 job.race,job.seen,job.found = index,{},0
                 queue[#queue+1] = job
@@ -223,7 +213,7 @@ function UF.ReceiveBatch(scan,job,batch,total,meta)
         if row.name then
             if not matchesJob(row,job) or (scan.scope.zone~="" and
                 not UF.Lower(row.zone):find(UF.Lower(scan.scope.zone),1,true)) then
-                UF.StopScan("Ответ не совпал с запросом; повторите сбор")
+                UF.StopScan(L("scan.mismatch"))
                 return
             end
         end
@@ -381,7 +371,7 @@ do
             return cancel
         end
         if #queue>=256 then
-            deferred[#deferred+1]=function() if not subscriber.cancelled then safe(subscriber.callback,{},0,{error="Очередь WHO переполнена"}) end end
+            deferred[#deferred+1]=function() if not subscriber.cancelled then safe(subscriber.callback,{},0,{error=L("who.full")}) end end
             return cancel
         end
         local request={key=key,query=query,priority=priority[opts.priority] or 3,subscribers={subscriber},attempts=0}
@@ -411,7 +401,7 @@ do
             callback=function(rows,_,meta)
                 local exact
                 for _,candidate in ipairs(rows) do if UF.Lower(candidate.name)==UF.Lower(name) then exact=candidate; break end end
-                if not exact and not meta.error then meta.error=meta.complete and "Игрок не найден" or "Поиск игрока неполный" end
+                if not exact and not meta.error then meta.error=meta.complete and L("who.notFound") or L("who.incomplete") end
                 safe(opts.callback,exact,meta)
             end,
         })
@@ -459,13 +449,13 @@ do
             end
             interval=math.min(30,math.max(learnedFloor,interval*1.5))
             quietUntil=now+interval
-            W.Emit("timeout",{query=request.query,error="Нет ответа сервера"})
+            W.Emit("timeout",{query=request.query,error=L("who.noReply")})
             if active(request) and request.attempts<3 then
                 queue[#queue+1]=request
                 stats.retries=stats.retries+1
             else
                 quietUntil=math.max(quietUntil,now+16)
-                deliver(request,{},0,{query=request.query,error="Сервер не ответил после повторных попыток"})
+                deliver(request,{},0,{query=request.query,error=L("who.gaveUp")})
             end
             nativeMode(requestedMode)
             return

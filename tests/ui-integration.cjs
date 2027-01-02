@@ -7,10 +7,10 @@ function run(source) {
     if(lauxlib.luaL_dostring(L,to_luastring(source))!==lua.LUA_OK) throw Error(lua.lua_tojsstring(L,-1));
 }
 run(fs.readFileSync(path.join(ui,'../../kikita-wow-ui/tests/mock.lua'),'utf8'));
-run("function UIDropDownMenu_Initialize(f,fn) f.initialize=fn end; function UIDropDownMenu_SetWidth() end; function UIDropDownMenu_SetText(f,t) f.text=t end; function UIDropDownMenu_CreateInfo() return {} end; function UIDropDownMenu_AddButton() end; function GetMapContinents() return 'Калимдор' end; function GetMapZones() return 'Оргриммар','Танарис' end; function GetRealZoneText() return 'Танарис' end; GameTooltip=CreateFrame('Frame'); WhoFrame=CreateFrame('Frame','WhoFrame')");
+run("function UIDropDownMenu_Initialize(f,fn) f.initialize=fn end; function UIDropDownMenu_SetWidth() end; function UIDropDownMenu_SetText(f,t) f.text=t end; function UIDropDownMenu_CreateInfo() return {} end; function UIDropDownMenu_AddButton() end; function GetMapContinents() return 'Калимдор' end; function GetMapZones() return 'Оргриммар','Танарис' end; function GetRealZoneText() return 'Танарис' end; GameTooltip={IsShown=function() return false end}; function GetLocale() return 'ruRU' end; WhoFrame=CreateFrame('Frame','WhoFrame')");
 const toc=fs.readFileSync(path.join(ui,'KikitaWoWUI.toc'),'utf8').split(/\r?\n/);
 for(const file of toc.filter(x=>x.endsWith('.lua') && !['Gallery.lua','Transfer.lua','Settings.lua'].includes(x))) run(fs.readFileSync(path.join(ui,file),'utf8'));
-const consumers=['Filters.lua','Settings.lua'].map(file=>"loadConsumer("+JSON.stringify(fs.readFileSync(path.join(root,file),'utf8'))+")").join("\n");
+const consumers=['Lib/Locale.lua','Lib/Locale-enUS.lua','Lib/Locale-ruRU.lua','Locales/enUS.lua','Locales/ruRU.lua','Filters.lua','Settings.lua'].map(file=>"loadConsumer("+JSON.stringify(fs.readFileSync(path.join(root,file),'utf8'))+")").join("\n");
 for(const theme of ['blizzard','dark','light']) {
     run("KikitaUI.State.theme='"+theme+"'; local UF={}; local function loadConsumer(source) return assert(load(source))('KikitaWoWWhoFilter',UF) end; "+consumers+
     "; UF.current=UF.Copy(); UF.scan={rows={},status='idle',queries=0}; UF.Who={Stats=function() return {interval=2.5,retries=0} end}; UF.Apply=function() error('unexpected apply') end; UF.BuildSettings(); UF.OpenSettings(); assert(KikitaWoWUsersFilterWindow:IsShown()); UF.OpenSettings(); UF.UpdateBadge(); "+

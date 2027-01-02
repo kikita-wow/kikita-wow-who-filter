@@ -1,11 +1,16 @@
 local _, UF = ...
 
+-- Locales\*.lua fill UF.L and UF.game before this file (see the TOC).
+UF.L=UF.L or function(key) return key end
 local lowerLetters = {}
 local asciiLower = {}
 for code=65,90 do asciiLower[string.char(code)]=string.char(code+32) end
-local upper = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"
-local lower = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"
-for index=1,#upper,2 do lowerLetters[upper:sub(index,index+1)] = lower:sub(index,index+1) end
+for _,game in ipairs(UF.game or {}) do
+    if game.capitals then
+        -- Two-byte UTF-8 alphabets (Cyrillic).
+        for index=1,#game.capitals,2 do lowerLetters[game.capitals:sub(index,index+1)] = game.letters:sub(index,index+1) end
+    end
+end
 function UF.Lower(text)
     -- string.lower uses the Windows C locale in Lua 5.1 and can corrupt UTF-8
     -- bytes on a Russian Windows installation. Fold only explicit alphabets.
@@ -45,22 +50,16 @@ function UF.Count(filters)
 end
 
 -- GetWhoInfo in 3.3.5a returns a localized race, not a faction or race ID.
--- Cover both client languages in use on Circle, including feminine race names.
-local races = {
-    Alliance = {
-        "Human", "Dwarf", "Night Elf", "Gnome", "Draenei",
-        "Человек", "Дворф", "Дворфийка", "Ночной эльф", "Ночная эльфийка",
-        "Гном", "Гномка", "Дреней", "Дренейка",
-    },
-    Horde = {
-        "Orc", "Undead", "Scourge", "Tauren", "Troll", "Blood Elf",
-        "Орк", "Орчиха", "Нежить", "Таурен", "Тауренка", "Тролль", "Троллиха",
-        "Эльф крови", "Эльфийка крови",
-    },
-}
+-- Accept the names of every known client language, independent of the UI one.
+UF.raceIndex = {}
 local factionByRace = {}
-for faction, names in pairs(races) do
-    for _, race in ipairs(names) do factionByRace[race] = faction end
+for _,game in ipairs(UF.game or {}) do
+    for index,names in ipairs(game.races) do
+        for _,race in ipairs(names) do
+            UF.raceIndex[race]=index
+            factionByRace[race]=index<=5 and "Alliance" or "Horde"
+        end
+    end
 end
 
 function UF.Faction(race)

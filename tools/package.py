@@ -4,7 +4,7 @@ from pathlib import Path
 p=argparse.ArgumentParser();p.add_argument('source');p.add_argument('folder');p.add_argument('output');a=p.parse_args()
 source=Path(a.source);project=Path('.')
 files=[f for f in source.iterdir() if f.is_file() and f.suffix in ('.lua','.xml','.toc')]
-for name in ('Lib','Media'):
+for name in ('Lib','Locales','Media'):
     if (source/name).exists(): files+=list(f for f in (source/name).rglob('*') if f.is_file())
 out=Path(a.output);out.parent.mkdir(parents=True,exist_ok=True)
 with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_DEFLATED) as z:

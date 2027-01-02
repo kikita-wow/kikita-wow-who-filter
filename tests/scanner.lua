@@ -1,5 +1,7 @@
 local root=(arg and arg[1]) or '.'
 local UF = {}
+function GetLocale() return 'ruRU' end
+for _,file in ipairs({'Lib/Locale','Lib/Locale-enUS','Lib/Locale-ruRU','Locales/enUS','Locales/ruRU'}) do assert(loadfile(root..'/'..file..'.lua'))('KikitaWoWWhoFilter',UF) end
 assert(loadfile(root..'/Filters.lua'))('KikitaWoWWhoFilter', UF)
 local tests = 0
 local function check(value, message)

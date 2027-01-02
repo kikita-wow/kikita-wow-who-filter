@@ -1,6 +1,6 @@
 # Kikita WoW Who Filter
 
-Серверный поиск и фильтры нативной вкладки «Кто» для WoW 3.3.5a, Interface 30300. **0.3.0 Beta** для тестирования.
+Серверный поиск и фильтры нативной вкладки «Кто» для WoW 3.3.5a, Interface 30300. **0.3.1 Beta** для тестирования.
 
 **[Релизы менеджера для Windows](https://github.com/kikita-wow/kikita-wow-addon-manager/releases)** — выберите в нём Who Filter и Addon Center. [Релизы аддона](https://github.com/kikita-wow/kikita-wow-who-filter/releases).
 

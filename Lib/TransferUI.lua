@@ -1,6 +1,7 @@
 local UI=KikitaUI
-if UI.transferRevision and UI.transferRevision>=5 then return end
-UI.transferRevision=5
+if UI.transferRevision and UI.transferRevision>=6 then return end
+UI.transferRevision=6
+local function T(...) return KikitaLocale.Shared(...) end
 local window
 local function pretty(raw)
     if not raw then return "" end
@@ -28,7 +29,7 @@ local function pretty(raw)
 end
 function UI.OpenTransferWindow(importing,onlyId)
     if not window then
-        local f=UI.Dialog("KikitaWoWTransferWindow","Перенос настроек",540,300)
+        local f=UI.Dialog("KikitaWoWTransferWindow",T("transfer.title"),540,300)
         window=f
         local note=UI.Label(f,"",13,nil,"GameFontHighlightSmall")
         note:SetPoint("TOPLEFT",16,-66);note:SetWidth(508);note:SetJustifyH("LEFT")
@@ -40,22 +41,22 @@ function UI.OpenTransferWindow(importing,onlyId)
         local report=UI.Label(f,"",12,nil,"GameFontHighlightSmall")
         report:SetWidth(508);report:SetJustifyH("LEFT");report:SetJustifyV("TOP")
         report:SetPoint("TOPLEFT",area,"BOTTOMLEFT",0,-8)
-        local apply=UI.Button(f,{label="Импортировать",width=160,variant="primary",onClick=function()
+        local apply=UI.Button(f,{label=T("transfer.import"),width=160,variant="primary",onClick=function()
             if not f.importing then f.box:SetFocus();f.box:HighlightText();return end
             f.reload:Hide()
             local batch,reason=KikitaSettingsIO.Prepare(f.box:GetText(),f.onlyId)
             if not batch then f.Status(reason,true);return end
             local ok,err=KikitaSettingsIO.Commit(batch)
             if not ok then f.Status(err,true);return end
-            f.Status("Настройки импортированы.\n"..batch.summary,false)
+            f.Status(T("transfer.done").."\n"..batch.summary,false)
             local needsReload=false
             for _,plan in ipairs(batch.plans) do if plan.requiresReload then needsReload=true end end
             if needsReload then
-                f.Status("Настройки импортированы. Перезагрузите UI для передачи настроек программе.\n"..batch.summary,false)
+                f.Status(T("transfer.doneReload").."\n"..batch.summary,false)
                 f.reload:Show()
             else f.reload:Hide() end
         end})
-        local reload=UI.Button(f,{label="Перезагрузить UI",width=160,onClick=function()
+        local reload=UI.Button(f,{label=T("transfer.reload"),width=160,onClick=function()
             local ok,reason=UI.Reload()
             if not ok then f.Status(reason,true) end
         end})
@@ -91,12 +92,10 @@ function UI.OpenTransferWindow(importing,onlyId)
     local f=window
     f.importing=importing;f.onlyId=onlyId
     local entry=onlyId and KikitaAddonsRegistry and KikitaAddonsRegistry[onlyId]
-    f:SetTitle(importing and "Импорт настроек" or "Экспорт настроек")
-    f:SetSubtitle(entry and entry.title or "Все аддоны Kikita")
-    f.note:SetText(importing and "Вставьте JSON через Ctrl+V и нажмите «Импортировать»." or
-        ("Нажмите Ctrl+C, чтобы скопировать выделенный JSON."..
-            (onlyId=="voice-input" and " Микрофон и пути компьютера не экспортируются." or "")))
-    f.apply:SetText(importing and "Импортировать" or "Выделить всё")
+    f:SetTitle(importing and T("transfer.importTitle") or T("transfer.exportTitle"))
+    f:SetSubtitle(entry and entry.title or T("transfer.all"))
+    f.note:SetText(importing and T("transfer.paste") or T(onlyId=="voice-input" and "transfer.copyVoice" or "transfer.copy"))
+    f.apply:SetText(importing and T("transfer.import") or T("transfer.selectAll"))
     f.reload:Hide()
     f.apply:SetWidth(importing and 160 or 508)
     local raw,reason

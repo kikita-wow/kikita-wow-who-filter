@@ -1,5 +1,6 @@
 local _, UF = ...
 UF.current = UF.Copy()
+local L=UF.L
 local refreshing, selectedName, contextRow
 local sortKey, reverseSort = "name", false
 
@@ -11,11 +12,11 @@ end
 
 local function statusText(matches)
     local scan = UF.scan
-    if UF.manualView then return string.format("Ручной поиск: %d / найдено: %d",matches,UF.manualView.total) end
+    if UF.manualView then return L("status.manual",matches,UF.manualView.total) end
     if scan.status == "idle" then
-        return "Нажмите «Обновить» для поиска игроков"
+        return L("status.idle")
     end
-    return string.format("Найдено: %d / собрано: %d",matches,#scan.rows)
+    return L("status.found",matches,#scan.rows)
 end
 
 -- Render the accumulated collection instead of the last 49/50-row buffer.
@@ -100,10 +101,10 @@ function UF.Apply(filters)
 end
 
 local function inviteReason(row)
-    if not IsInGuild() then return "Вы не состоите в гильдии" end
-    if not CanGuildInvite() then return "У вашего звания нет права приглашать" end
-    if row.name==UnitName("player") then return "Нельзя пригласить себя" end
-    if row.guild and row.guild:find("%S") then return "Игрок уже состоит в гильдии" end
+    if not IsInGuild() then return L("invite.noGuild") end
+    if not CanGuildInvite() then return L("invite.noRank") end
+    if row.name==UnitName("player") then return L("invite.self") end
+    if row.guild and row.guild:find("%S") then return L("invite.guilded") end
 end
 
 local function appendGuildInvite()
@@ -111,7 +112,7 @@ local function appendGuildInvite()
     local row=contextRow
     if FriendsDropDown.name~=row.name then return end
     local info=UIDropDownMenu_CreateInfo()
-    info.text="Пригласить в гильдию"
+    info.text=L("invite.menu")
     info.notCheckable=true
     local reason=inviteReason(row)
     info.disabled=reason~=nil
@@ -191,8 +192,8 @@ local function install()
     end)
     WhoFrameEditBox:SetScript("OnEnter",function(self)
         GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-        GameTooltip:SetText("Поиск по имени")
-        GameTooltip:AddLine("Введите часть имени или оставьте поле пустым. Enter запускает сбор с текущими фильтрами.",1,1,1,true)
+        GameTooltip:SetText(L("search.title"))
+        GameTooltip:AddLine(L("search.hint"),1,1,1,true)
         GameTooltip:Show()
     end)
     WhoFrameEditBox:SetScript("OnLeave",function() GameTooltip:Hide() end)

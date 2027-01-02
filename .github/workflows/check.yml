@@ -8,7 +8,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv run --no-project --with lupa python tools/check.py . --test tests/scanner.lua
+      - run: uv run --no-project --with lupa python tools/check.py . --test tests/scanner.lua --test tests/locale.lua
       - run: python tools/package.py . KikitaWoWWhoFilter dist/kikita-wow-who-filter.zip
       - uses: actions/upload-artifact@v4
         with:
