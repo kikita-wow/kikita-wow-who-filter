@@ -163,3 +163,18 @@ assert(window.search:GetWidth()==784 and window.limit:GetWidth()==892,"header an
 assert(window.table.headers[3]:GetWidth()>100 and window.table.headers[2]:GetWidth()==44,"text columns get wider")
 window:SetSize(880,566)
 assert(window.table:GetWidth()==592 and window.table.headers[3]:GetWidth()==100,"back to the built size")
+
+-- The size goes with the exported settings and is cut to a smaller screen.
+UIParent:SetSize(1920,1080)
+KikitaWoWUsersFilterUI={width=1180,height=766};window.LoadSize()
+local data=UF.ExportSettings()
+assert(data.window.width==1180 and data.window.height==766,"size exported")
+assert(not UF.PrepareImport({window={width="1180",height=766}},1),"broken size refused")
+local plan=assert(UF.PrepareImport({window={width=3000,height=2000}},1))
+assert(plan.apply())
+assert(window:GetWidth()<=1920 and window:GetHeight()<=1080 and KikitaWoWUsersFilterUI.width==3000,"fits the screen")
+assert(plan.rollback() and window:GetWidth()==1180 and KikitaWoWUsersFilterUI.width==1180,"rolled back")
+local plain=assert(UF.PrepareImport({guild="ALL"},1))
+assert(plain.apply() and window:GetWidth()==1180,"an export without a size keeps the window")
+KikitaWoWUsersFilterUI=nil
+assert(UF.ExportSettings().window==nil,"an untouched window is not exported")

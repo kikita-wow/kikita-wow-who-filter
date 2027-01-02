@@ -4,7 +4,7 @@
 ## Notes: Finds every player online, with filters and guild invitations. Open: /kiuf
 ## Notes-ruRU: Все игроки онлайн, фильтры и приглашение в гильдию. Открыть: /kiuf
 ## Author: Kikita13
-## Version: 1.0.0
+## Version: 1.0.1
 ## X-Kikita-ID: who-filter
 ## X-Kikita-Settings-Version: 1
 ## SavedVariables: KikitaWoWUsersFilterDB, KikitaWoWUsersFilterUI

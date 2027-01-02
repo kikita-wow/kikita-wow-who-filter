@@ -1922,11 +1922,16 @@ function UI.Resizable(f,opts)
             math.max(minH,math.floor(UIParent:GetHeight()/scale)-16)
     end
     local function clamp(v,low,high) return math.max(low,math.min(high,tonumber(v) or low)) end
-    local store=opts.store and opts.store()
-    if store and (store.width or store.height) then
+    -- Takes the size from the store: at build and after an import. A size made
+    -- on a bigger screen is cut to this one; the store keeps what it had.
+    local function load()
+        local store=opts.store and opts.store()
         local maxW,maxH=screen(UI.PixelScale())
-        f:SetSize(clamp(store.width,minW,maxW),clamp(store.height,minH,maxH))
+        f:SetSize(clamp(store and store.width,minW,maxW),clamp(store and store.height,minH,maxH))
+        UI.ApplyScale(f)
     end
+    load()
+    f.LoadSize=load
     local lines={}
     for _,side in ipairs({"TOP","BOTTOM","LEFT","RIGHT"}) do
         local line=UI.Frame("Frame",nil,f)

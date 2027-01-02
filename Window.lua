@@ -315,6 +315,10 @@ function UF.Render()
     setShown(window.spinner,empty=="loading")
 end
 
+function UF.LoadWindowSize()
+    if window and window.LoadSize then window.LoadSize() end
+end
+
 -- Opening never sends anything by itself; the player starts the search.
 function UF.Open()
     if not window then build() end
