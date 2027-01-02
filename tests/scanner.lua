@@ -2,6 +2,7 @@ local root=(arg and arg[1]) or '.'
 local UF = {}
 function GetLocale() return 'ruRU' end
 for _,file in ipairs({'Lib/Locale','Lib/Locale-enUS','Lib/Locale-ruRU','Locales/enUS','Locales/ruRU'}) do assert(loadfile(root..'/'..file..'.lua'))('KikitaWoWWhoFilter',UF) end
+assert(loadfile(root..'/Client.lua'))('KikitaWoWWhoFilter', UF)
 assert(loadfile(root..'/Filters.lua'))('KikitaWoWWhoFilter', UF)
 local tests = 0
 local function check(value, message)
@@ -24,8 +25,7 @@ check(not UF.Matches(UF.Normalize({faction='Horde'}),{name='A',level=80,race='Un
 check(UF.Matches(UF.Normalize({guild='NO'}),{name='A',level=1,guild='  '}),'blank guild')
 check(not UF.Matches(UF.Normalize({guild='YES'}),{name='A',level=1}),'missing guild')
 
--- Minimal UI with strict methods. Execute the original 3.3.5a WhoList_Update
--- and row click handler downloaded from FrameXML, then run our post hooks.
+-- Minimal client with strict methods.
 local methods = {}
 function methods:SetText(v) self.text=v end
 function methods:GetText() return self.text end
@@ -218,52 +218,15 @@ local function complete(limit)
     while UF.scan.status=='running' and ticks<(limit or 200000) do tick(); ticks=ticks+1 end
     check(ticks<(limit or 200000),'scanner terminates')
 end
--- Exercise the consumer through the public UI API. Rendering belongs to KikitaWoWUI.
-function methods:SetSize(w,h) self.width=w;self.height=h end
-function methods:SetJustifyV(v) end
-local UI={apiVersion=1}
-KikitaUI=UI
-function UI.RegisterView() end
-function UI.FocusDialog() end
-UI.Frame=CreateFrame
-function UI.Dialog(name,title,w,h)
-    local f=CreateFrame('Frame',name);f:SetSize(w,h);f:Hide();return f
-end
-function UI.Label(parent,text)
-    local f=CreateFrame('FontString',nil,parent);f:SetText(text);return f
-end
-function UI.Button(parent,opts)
-    local f=CreateFrame('Button',nil,parent);f:SetText(opts.label)
-    f:SetScript('OnClick',opts.onClick);return f
-end
-function UI.Segmented(parent,options,value,onChange)
-    local f=CreateFrame('Frame',nil,parent)
-    f.value=value;f.options=options;f.change=onChange
-    function f:SetValue(v) self.value=v end
-    return f
-end
-function UI.RangeSlider(parent,width,label,lo,hi,low,high,onChange)
-    local f=CreateFrame('Frame',nil,parent)
-    f.low=low;f.high=high;f.change=onChange
-    function f:SetValues(a,b) self.low=a;self.high=b end
-    return f
-end
-function UI.Dropdown(parent,width,value,onChange,items)
-    local f=CreateFrame('Frame',nil,parent)
-    f.value=value;f.items=items;f.change=onChange
-    function f:SetValue(v) self.value=v end
-    function f:SetItems(v) self.items=v end
-    return f
-end
-function UI.WithBadge(target,count)
-    local b=CreateFrame('Frame',nil,target)
-    function b:SetCount(v) self.count=v end
-    b:SetCount(count);return b
-end
+KikitaUI={apiVersion=1,Frame=CreateFrame}
+assert(loadfile(root..'/Who.lua'))('KikitaWoWWhoFilter',UF)
 assert(loadfile(root..'/Scanner.lua'))('KikitaWoWWhoFilter',UF)
 assert(loadfile(root..'/Core.lua'))('KikitaWoWWhoFilter',UF)
 local event=frames[#frames]
 assert(loadfile(root..'/Settings.lua'))('KikitaWoWWhoFilter',UF)
+function ShowUIPanel() nativeShown=true end
+function PanelTemplates_SetTab() end
+FriendsDropDown={}
 event.scripts.OnEvent(event,'PLAYER_LOGIN')
 same(UF.Query({low=20,high=50,race=1,class='MAGE',token='ив'}, {zone='Стальгорн'}),
     '20-50 z-"Стальгорн" r-"Человек" c-"Маг" n-"ив"','localized server query')
@@ -273,18 +236,18 @@ complete()
 same(UF.scan.status,'complete','whole scan complete')
 same(#UF.scan.rows,#dataset,'all 1360 players recovered despite 49-row responses')
 check(UF.scan.queries>1,'multiple server queries')
-for i=2,#sendTimes do check(sendTimes[i]-sendTimes[i-1]>=2.49,'rate limit') end
-same(UF.visibleCount,#dataset,'list contains over 50 players')
-FauxScrollFrame_SetOffset(WhoListScrollFrame,1000); UF.Refresh()
-local selected=WhoFrameButton1.kikitaRow.name
-WhoFrameButton1.scripts.OnClick(WhoFrameButton1,'LeftButton')
-same(WhoFrame.selectedName,selected,'select accumulated row beyond server buffer')
-WhoFrameColumnHeader3.scripts.OnClick()
-same(WhoFrame.selectedName,selected,'sort preserves named selection')
-WhoFrameButton1.scripts.OnClick(WhoFrameButton1,'RightButton')
-same(#menu,3,'native plus guild menu on accumulated data')
-local context=WhoFrameButton1.kikitaRow
-if not context.guild or context.guild=='' then menu[3].func(); same(invited,context.name,'invite cached name') end
+for i=2,#sendTimes do check(sendTimes[i]-sendTimes[i-1]>=4.99,'rate limit') end
+same(#UF.Rows(),#dataset,'list contains over 50 players')
+local done=UF.Progress()
+same(done.total,#dataset,'total comes from the server')
+same(done.fraction,1,'whole list collected')
+local guildless
+for _,row in ipairs(UF.Rows()) do if row.guild=='' then guildless=row; break end end
+UF.GuildInvite(guildless.name); same(invited,guildless.name,'invite cached name')
+invited=nil; inGuild=false; UF.GuildInvite(guildless.name); same(invited,nil,'no invite without own guild'); inGuild=true
+permission=false; check(UF.InviteReason(guildless)~=nil,'rank without invite right'); permission=true
+check(UF.InviteReason({name='Me'})~=nil,'cannot invite self')
+check(UF.InviteReason({name='X',guild='Guild'})~=nil,'guilded player')
 UF.Apply({minLevel=20,maxLevel=50,faction='Alliance',guild='NO',zone='Даларан'})
 complete()
 local expected=0
@@ -292,41 +255,26 @@ for _,row in ipairs(dataset) do
     if row[3]>=20 and row[3]<=50 and UF.Faction(row[4])=='Alliance' and row[6]=='Даларан' then expected=expected+1 end
 end
 same(#UF.scan.rows,expected,'server filters restrict accumulated collection')
+same(UF.Progress().total,expected,'total of a faction search adds up its races')
 local oldQueries=UF.scan.queries
-UF.Apply({minLevel=20,maxLevel=50,faction='Alliance',guild='YES',zone='Даларан'})
+UF.SetGuild('YES')
 same(UF.scan.queries,oldQueries,'guild change reuses server results')
-check(UF.visibleCount<expected,'guild filters whole cache')
-UF.OpenSettings()
-local f=KikitaWoWUsersFilterWindow
-same(f.zone.items[1].label,'Все локации','all zones')
-same(f.zone.items[2].label,'Текущая: Леса Вечной Песни','current zone')
-same(f.zone.items[3].children[1].value,'Даларан','real continent zones')
-f.zone.change('Стальгорн')
-f.factions.change('Horde')
-f.levels.change(15,45)
-UF.OpenSettings()
-same(f.zone.value,'Даларан','reopening retains existing draft display until sync')
-f:Hide()
-same(UF.current.zone,'Даларан','cancel does not apply zone')
-UF.OpenSettings()
-same(f.zone.value,'Даларан','reopen restores saved zone')
-same(f.factions.value,'Alliance','reopen restores saved faction')
-same(f.levels.low,20,'reopen restores saved minimum')
-local reset
-for _,frame in ipairs(frames) do if frame.text=='Сбросить' then reset=frame end end
-check(reset~=nil,'reset button available')
-reset.scripts.OnClick()
-same(f.factions.value,'ALL','reset changes draft faction')
-same(f.levels.low,1,'reset changes draft level')
-same(f.zone.value,'','reset changes draft zone')
-same(UF.current.zone,'Даларан','reset does not change saved zone')
-f:Hide()UF.Apply({minLevel=80,maxLevel=80,faction='Alliance',zone='Стальгорн'})
+check(#UF.Rows()<expected,'guild filters whole cache')
+UF.current=UF.Copy()
+UF.StartScan(true)
+check(UF.Progress().total==nil,'no share before the server answered')
+while UF.scan.done<5 do tick() end
+local half=UF.Progress()
+check(half.fraction>0 and half.fraction<1,'partial share')
+check(half.eta and half.eta>0,'time left is estimated')
+complete()
+UF.Apply({minLevel=80,maxLevel=80,faction='Alliance',zone='Стальгорн'})
 complete()
 same(#UF.scan.rows,160,'name subdivision covers saturated single race/class/level')
 same(UF.scan.status,'complete','name subdivision completeness')
 UF.Apply({minLevel=80,maxLevel=80,zone='Nonexistent'})
 complete()
-same(UF.visibleCount,0,'zero server matches')
+same(#UF.Rows(),0,'zero server matches')
 same(UF.scan.status,'complete','empty scope complete')
 staleParent=true
 UF.Apply({minLevel=20,maxLevel=30,faction='Alliance'})
@@ -358,27 +306,24 @@ SendWho('manual query')
 same(UF.scan.status,'running','manual who does not cancel background scan')
 UF.StopScan()
 for i=1,200 do tick() end
-UF.manualView=nil
 dataset={}
 local russian={}
 for char in ('абвгдеёжзийклмнопрстуфхцчшщъыьэюя'):gmatch('[\194-\244][\128-\191]*') do russian[#russian+1]=char end
 for i=1,80 do
     dataset[#dataset+1]={'ёж'..russian[1+math.floor(i/33)]..russian[1+i%33],'',80,'Дворфийка','PRIEST','Стальгорн','PRIEST',2}
 end
-WhoFrameEditBox:SetText('ЁЖ')
+UF.nameToken='ЁЖ'
 UF.Apply({minLevel=80,maxLevel=80,faction='Alliance',zone='стальгорн'})
 complete()
 same(#UF.scan.rows,80,'Cyrillic names, female race, uppercase name/lowercase zone')
 same(UF.scan.status,'complete','Cyrillic saturated partition complete')
 same(UF.Lower('ЁЖИК ДАЛАРАН'),'ёжик даларан','Russian case folding')
-WhoFrameEditBox:SetText('')
+UF.nameToken=''
 UF.StartScan(true)
 while not UF.Who.Stats().pending do tick() end
 queuedReply=nil
 SetWhoToUI(0)
-WhoFrame:Hide()
-same(whoToUI,1,'hidden panel still receives short replies via WHO_LIST_UPDATE')
-WhoFrame:Show()
+same(whoToUI,1,'short replies stay in WHO_LIST_UPDATE while a query waits')
 UF.StopScan()
 local restartAt=now
 local beforeRestart=#sentQueries
@@ -397,26 +342,6 @@ UF.Apply({minLevel=80,maxLevel=80,faction='ALL'})
 complete()
 same(UF.scan.status,'complete','exactly 49 / 49 is complete, not overflow')
 same(UF.scan.queries,1,'exactly 49 matches need one query')
-GameTooltip={shown=false,lines={},owner=nil}
-function GameTooltip:IsShown() return self.shown end
-function GameTooltip:GetOwner() return self.owner end
-function GameTooltip:SetOwner(owner) self.owner=owner end
-function GameTooltip:SetText(text) self.lines={text} end
-function GameTooltip:AddLine(text) self.lines[#self.lines+1]=text end
-function GameTooltip:Show() self.shown=true end
-function GameTooltip:Hide() self.shown=false end
-local filter=KikitaWoWUsersFilterButton
-filter.scripts.OnEnter(filter)
-local old=UF.scan.queries
-UF.scan.queries=old+1
-UF.UpdateScanControls()
-check(table.concat(GameTooltip.lines,'\n'):find('Отправлено запросов: '..(old+1),1,true),'visible tooltip follows query count without mouse movement')
-filter.scripts.OnLeave(filter)
-UF.UpdateScanControls()
-check(not GameTooltip.shown,'hidden tooltip stays hidden')
-GameTooltip.owner=UIParent; GameTooltip.shown=true; GameTooltip.lines={'Other tooltip'}
-UF.UpdateScanControls()
-same(GameTooltip.lines[1],'Other tooltip','does not overwrite another tooltip')
 -- Broker: coalescing, independent copies, cache cancellation, priorities and TTL.
 local W=UF.Who
 local before=W.Stats()
@@ -444,10 +369,10 @@ local off=W.On('result',function() eventCount=eventCount+1 end)
 W.Request('80-80 n-"t"',{fresh=true,priority='scan'})
 SendWho('80-80 n-"ta"')
 local priorityAt=#sentQueries
-for i=1,200 do tick();if UF.manualView then break end end
+nativeShown=false
+for i=1,200 do tick();if nativeShown then break end end
 same(sentQueries[priorityAt+1],'80-80 n-"ta"','manual query has priority over queued scan')
-check(UF.manualView and UF.manualView.query=='80-80 n-"ta"','manual response displayed separately')
-UF.manualView=nil
+check(nativeShown,'manual response reaches the native list')
 for i=1,200 do tick();if not W.Stats().pending and W.Stats().queued==0 then break end end
 check(eventCount>=2,'result events delivered');off()
 local cacheSends=W.Stats().sent

@@ -1,18 +1,111 @@
 -- Generated native fallback from kikita-wow-ui. Do not edit this copy.
-if KikitaUI and KikitaUI.apiVersion==1 and (KikitaUI.hasMedia or (KikitaUI.revision or 1)>=4) then return end
-local function T(...) return KikitaLocale.Shared(...) end
+if KikitaUI and KikitaUI.apiVersion==1 and (KikitaUI.revision or 1)>=5 then return end
+-- An older standalone addon stays as it is; this copy gets its own table.
+if KikitaUI and KikitaUI.hasMedia then KikitaUI=nil end
 
 do
+-- Kikita WoW UI. WoW 3.3.5a, Lua 5.1.
+--
+-- Components (Widgets\*.lua) own behaviour and layout and never look at the theme.
+-- Skins (Skins\*.lua) own looks: one painter per role. A new component is one widget
+-- file plus one painter in each skin.
 local wasFallback=KikitaUI and KikitaUI.hasMedia==false
-KikitaUI = KikitaUI or {}
-KikitaUI.apiVersion=1
-KikitaUI.revision=4
-local UI = KikitaUI
+KikitaUI=KikitaUI or {}
+local UI=KikitaUI
+UI.apiVersion=1
+UI.revision=5
 UI.hasMedia=false
-UI.wasFallback=wasFallback
 
-function UI.Frame(kind, name, parent, template)
-    local frame=CreateFrame(kind or "Frame", name, parent, template)
+UI.ADDON="KikitaWoWUI"
+UI.MEDIA="Interface\\AddOns\\"..UI.ADDON.."\\Media\\"
+UI.WHITE="Interface\\Buttons\\WHITE8X8"
+
+UI.State={theme="blizzard",density="normal"}
+if wasFallback then UI.State.theme="dark" end
+UI.Skins=UI.Skins or {}
+
+-- Control heights of the design system. Density is stored for export compatibility only.
+UI.SIZE={sm=28,md=34,lg=40}
+
+UI.PALETTES={
+    dark={
+        bgDialog={29/255,32/255,40/255,1},bgPanel={24/255,27/255,34/255,1},
+        bgElevated={37/255,41/255,52/255,1},bgInput={21/255,24/255,32/255,1},
+        bdStrong={67/255,73/255,90/255,1},bdSubtle={44/255,49/255,63/255,1},
+        textMain={238/255,241/255,247/255},textMuted={154/255,163/255,181/255},
+        gold={.941,.753,.353},
+        accent={.231,.510,.965,1},accentSoft={.231,.510,.965,.16},accentBd={.376,.647,.980,1},
+        ok={.133,.773,.369,1},okSoft={.133,.773,.369,.15},
+        warn={.961,.620,.043,1},warnSoft={.961,.620,.043,.16},
+        danger={.937,.267,.267,1},dangerSoft={.937,.267,.267,.16},
+        accentFill={.145,.388,.922,1},accentText={.376,.647,.980,1},
+        dangerFill={.788,.165,.165,1},dangerText={1,.541,.541,1},goldText={.941,.753,.353,1},
+        shadowPopover={0,0,0,.42},shadowDialog={0,0,0,.28},checkBg={.231,.231,.231,1},checkBd={.522,.522,.522,1},scrollThumb={.227,.251,.314,1},scrollThumbHover={.345,.376,.459,1},
+    },
+    light={
+        bgDialog={1,1,1,1},bgPanel={.953,.957,.965,1},
+        bgElevated={.945,.953,.969,1},bgInput={.973,.976,.988,1},
+        bdStrong={.612,.639,.686,1},bdSubtle={.886,.898,.925,1},
+        textMain={.067,.094,.153},textMuted={.373,.400,.459},
+        gold={.604,.404,0},
+        accent={.145,.388,.922,1},accentSoft={.145,.388,.922,.12},accentBd={.231,.510,.965,1},
+        ok={.082,.502,.239,1},okSoft={.082,.502,.239,.11},
+        warn={.706,.325,.035,1},warnSoft={.706,.325,.035,.11},
+        danger={.725,.110,.110,1},dangerSoft={.725,.110,.110,.10},
+        accentFill={.145,.388,.922,1},accentText={.114,.306,.847,1},
+        dangerFill={.725,.110,.110,1},dangerText={.647,.090,.090,1},goldText={.486,.325,0,1},
+        shadowPopover={.067,.094,.153,.16},shadowDialog={.067,.094,.153,.18},checkBg={1,1,1,1},checkBd={.463,.463,.463,1},scrollThumb={.773,.792,.831,1},scrollThumbHover={.553,.584,.647,1},
+    },
+}
+
+function UI.CtrlH(size) return UI.SIZE[size or "md"] or UI.SIZE.md end
+
+-- One kit unit is one screen pixel, as in the program and on the site: the game
+-- stretches 768 units over the screen height. Screens taller than 1440 pixels
+-- grow in proportion. The native skin keeps the size of the game's own windows.
+function UI.PixelScale()
+    if UI.IsNative() then return 1 end
+    local size=GetCVar and GetCVar("gxResolution")
+    local height=size and tonumber(size:match("x(%d+)"))
+    if not height or height<=0 then return 1 end
+    return math.max(1,height/1440)*768/(height*UIParent:GetEffectiveScale())
+end
+local scaled=UI._scaled or setmetatable({},{__mode="k"})
+UI._scaled=scaled
+-- fit: shrink a window that would not fit on a small screen.
+function UI.ApplyScale(frame)
+    local s=UI.PixelScale()
+    local w,h=frame:GetWidth() or 0,frame:GetHeight() or 0
+    if scaled[frame]=="fit" and s~=1 and w>0 and h>0 then
+        s=math.min(s,(UIParent:GetWidth()-16)/w,(UIParent:GetHeight()-16)/h)
+    end
+    frame:SetScale(s)
+end
+-- Every top-level frame of the kit is registered here.
+function UI.Scaled(frame,fit)
+    scaled[frame]=fit and "fit" or true
+    UI.ApplyScale(frame)
+end
+function UI.RefreshScale()
+    for frame in pairs(scaled) do UI.ApplyScale(frame) end
+end
+function UI.IsNative() return not UI.hasMedia or UI.State.theme=="blizzard" end
+function UI.Pal() return UI.PALETTES[UI.State.theme] or UI.PALETTES.dark end
+function UI.SkinName() return UI.IsNative() and "native" or "kikita" end
+function UI.Skin() return UI.Skins[UI.SkinName()] end
+
+function UI.NextName(prefix)
+    local name
+    repeat
+        UI._uid=(UI._uid or 0)+1
+        name="KUI_"..prefix.."_"..UI._uid
+    until not _G[name]
+    return name
+end
+
+-- The only CreateFrame of the ecosystem. Clicking any control raises its dialog.
+function UI.Frame(kind,name,parent,template)
+    local frame=CreateFrame(kind or "Frame",name,parent,template)
     if kind=="Button" or kind=="CheckButton" or kind=="EditBox" or kind=="ScrollFrame" then
         frame:HookScript("OnMouseDown",function(self)
             local p=self
@@ -24,777 +117,716 @@ function UI.Frame(kind, name, parent, template)
     end
     return frame
 end
--- =============================================================================
---  KikitaUIWorkspace (WoW 3.3.5a / Interface 30300)
---  Полная визуальная песочница всех компонентов UI Kit с живым переключением:
---    1. Blizzard (нативные шаблоны игры)
---    2. Kikita Dark (современная тёмная тема со скруглениями)
---    3. Kikita Light (светлая тема со скруглениями)
---  Команда в игре: /kui
--- =============================================================================
 
-local ADDON = "KikitaWoWUI"
-local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
-local WHITE = "Interface\\Buttons\\WHITE8X8"
-
-local function NextName(prefix)
-    local name
-    repeat
-        UI._uid=(UI._uid or 0)+1
-        name="KUI_"..prefix.."_"..UI._uid
-    until not _G[name]
-    return name
+-- A child that draws above the parent's textures and stock children.
+function UI.Overlay(parent,lift)
+    local f=UI.Frame("Frame",nil,parent)
+    f:SetAllPoints(parent)
+    f:SetFrameLevel(parent:GetFrameLevel()+(lift or 2))
+    return f
 end
 
--- =============================================================================
---  Состояние и токены тем
--- =============================================================================
-local State = { theme="blizzard", density="normal" }
-if UI.wasFallback then State.theme="dark";UI.wasFallback=nil end
-
-local SIZE = {
-    sm = 28,
-    md = 34,
-    lg = 40,
-}
-
--- Токены плотности (как в Material / Ant Design):
---   compact: контролы sm (26), отступы x0.75
---   normal:  контролы md (32), отступы x1.00
---   large:   контролы lg (38), отступы x1.25
-local DENSITY = {
-    compact = { ctrl = "sm", mul = 0.75 },
-    normal  = { ctrl = "md", mul = 1.00 },
-    large   = { ctrl = "lg", mul = 1.25 },
-}
-
-local function CurDensity()
-    return DENSITY[State.density] or DENSITY.normal
-end
-
-local function CtrlSizeKey(override)
-    return override or "md"
-end
-
-local function CtrlH(override)
-    return SIZE[CtrlSizeKey(override)] or SIZE.md
-end
-
--- Округление до целого пикселя, чтобы линии и шрифты в WoW не мылились
-local function Sp(px)
-    return math.floor(px * CurDensity().mul + 0.5)
-end
-
-local SPACE = {
-    xs = function() return Sp(4) end,
-    sm = function() return Sp(8) end,
-    md = function() return Sp(12) end,
-    lg = function() return Sp(16) end,
-    xl = function() return Sp(24) end,
-}
-
-local PALETTES = {
-    dark = {
-        bgDialog   = { 29/255, 32/255, 40/255, 1 },
-        bgPanel    = { 24/255, 27/255, 34/255, 1 },
-        bgElevated = { 37/255, 41/255, 52/255, 1 },
-        bgInput    = { 21/255, 24/255, 32/255, 1 },
-        bdStrong   = { 67/255, 73/255, 90/255, 1 },
-        bdSubtle   = { 44/255, 49/255, 63/255, 1 },
-        textMain   = { 238/255, 241/255, 247/255 },
-        textMuted  = { 154/255, 163/255, 181/255 },
-        gold       = { 0.941, 0.753, 0.353 },
-        accent     = { 0.231, 0.510, 0.965, 1.00 },
-        accentSoft = { 0.231, 0.510, 0.965, 0.18 },
-        accentBd   = { 0.376, 0.647, 0.980, 1.00 },
-        ok         = { 0.133, 0.773, 0.369, 1.00 },
-        okSoft     = { 0.133, 0.773, 0.369, 0.16 },
-        warn       = { 0.961, 0.620, 0.043, 1.00 },
-        warnSoft   = { 0.961, 0.620, 0.043, 0.17 },
-        danger     = { 0.937, 0.267, 0.267, 1.00 },
-        dangerSoft = { 0.937, 0.267, 0.267, 0.17 },
-    },
-    light = {
-        bgDialog   = { 1.000, 1.000, 1.000, 0.98 },
-        bgPanel    = { 0.953, 0.957, 0.965, 1.00 },
-        bgElevated = { 0.945, 0.953, 0.969, 1.00 },
-        bgInput    = { 0.973, 0.976, 0.988, 1.00 },
-        bdStrong   = { 0.612, 0.639, 0.686, 1.00 },
-        bdSubtle   = { 0.886, 0.898, 0.925, 1.00 },
-        textMain   = { 0.067, 0.094, 0.153 },
-        textMuted  = { 0.373, 0.400, 0.459 },
-        gold       = { 0.604, 0.404, 0.000 },
-        accent     = { 0.145, 0.388, 0.922, 1.00 },
-        accentSoft = { 0.145, 0.388, 0.922, 0.13 },
-        accentBd   = { 0.231, 0.510, 0.965, 1.00 },
-        ok         = { 0.082, 0.502, 0.239, 1.00 },
-        okSoft     = { 0.082, 0.502, 0.239, 0.12 },
-        warn       = { 0.706, 0.325, 0.035, 1.00 },
-        warnSoft   = { 0.706, 0.325, 0.035, 0.12 },
-        danger     = { 0.725, 0.110, 0.110, 1.00 },
-        dangerSoft = { 0.725, 0.110, 0.110, 0.11 },
-    },
-}
-
-
-
-local function IsNative()
-    return not UI.hasMedia or State.theme == "blizzard"
-end
-
-local function Pal()
-    return PALETTES[State.theme] or PALETTES.dark
-end
-
-UI.ADDON = ADDON
-UI.MEDIA = MEDIA
-UI.WHITE = WHITE
-UI.NextName = NextName
-UI.State = State
-UI.SIZE = SIZE
-UI.DENSITY = DENSITY
-UI.CurDensity = CurDensity
-UI.CtrlSizeKey = CtrlSizeKey
-UI.CtrlH = CtrlH
-UI.Sp = Sp
-UI.SPACE = SPACE
-UI.PALETTES = PALETTES
-UI.IsNative = IsNative
-UI.Pal = Pal
-
--- Repaint existing frames in place. No controls, edit boxes or scroll children
--- are replaced when preferences change.
-local painters = UI._painters or setmetatable({}, {__mode="k"})
+-- Repaint existing frames in place: no control is created anew on a theme change.
+local painters=UI._painters or setmetatable({},{__mode="k"})
 UI._painters=painters
-function UI.OnTheme(frame, paint)
-    painters[frame] = paint
+function UI.OnTheme(frame,paint)
+    painters[frame]=paint
     paint(frame)
 end
+-- Every frame that holds skin regions, including children that have no painter of their own.
+local owners=UI._owners or setmetatable({},{__mode="k"})
+UI._owners=owners
 function UI.RefreshTheme()
     if UI.CloseAllMenus then UI.CloseAllMenus() end
+    local name=UI.SkinName()
+    for frame in pairs(owners) do
+        if not frame.kuiSurface then UI.Isolate(frame,name) end
+    end
     for frame,paint in pairs(painters) do paint(frame) end
+    UI.RefreshScale()
+end
+-- The client keeps a font, color and shadow set by hand even after SetFontObject
+-- with the same object, so copy them back from the font object.
+function UI.StockFont(fs,object)
+    fs:SetFontObject(object)
+    local o=_G[object]
+    if o and o.GetFont then
+        fs:SetFont(o:GetFont())
+        fs:SetTextColor(o:GetTextColor())
+        fs:SetShadowColor(o:GetShadowColor())
+        fs:SetShadowOffset(o:GetShadowOffset())
+    end
+end
+
+-- Regions that belong to one skin only (textures, stock template children).
+-- They are created on first use and hidden while the other skin is active.
+function UI.Part(frame,skin,key,create)
+    local parts=frame.kuiParts
+    if not parts then parts={kikita={},native={}};frame.kuiParts=parts;owners[frame]=true end
+    local part=parts[skin][key]
+    if not part then part=create(frame);parts[skin][key]=part end
+    return part
+end
+function UI.Isolate(frame,skin)
+    if frame.kuiBackdrop and skin~="native" then frame:SetBackdrop(nil);frame.kuiBackdrop=false end
+    local parts=frame.kuiParts
+    if not parts then return end
+    for _,part in pairs(parts[skin=="native" and "kikita" or "native"]) do part:Hide() end
+end
+
+-- Ties a frame to a role. The returned state table is what the painter reads.
+function UI.Widget(frame,role,state)
+    local s=state or {}
+    frame.kui=s
+    local function paint()
+        local name=UI.SkinName()
+        UI.Isolate(frame,name)
+        local painter=UI.Skins[name][role]
+        if painter then painter(frame,s) end
+    end
+    frame.Refresh=paint
+    return s,paint
+end
+
+-- Hover, press and disabled state for anything clickable.
+-- 3.3.5a buttons have no SetEnabled, so widgets provide it here.
+function UI.Interactive(frame,s,paint)
+    frame:HookScript("OnEnter",function() s.hover=true;paint() end)
+    frame:HookScript("OnLeave",function() s.hover=false;s.down=false;paint() end)
+    frame:HookScript("OnMouseDown",function() s.down=true;paint() end)
+    frame:HookScript("OnMouseUp",function() s.down=false;paint() end)
+    frame:HookScript("OnHide",function() s.hover=false;s.down=false;paint() end)
+    frame:HookScript("OnEnable",function() s.disabled=false;paint() end)
+    frame:HookScript("OnDisable",function() s.disabled=true;s.hover=false;s.down=false;paint() end)
+    frame.SetEnabled=function(self,enabled)
+        s.disabled=not enabled
+        if enabled then self:Enable() else self:Disable() end
+        paint()
+    end
+end
+
+-- Text with a palette tone. Stock fonts and colors are kept by the native skin.
+function UI.Text(fs,tone,size,object)
+    fs.kuiTone=tone
+    fs.kuiSize=size or fs.kuiSize
+    fs.kuiObject=object or fs.kuiObject or "GameFontHighlightSmall"
+    UI.Skin().text(fs)
+end
+
+function UI.Label(parent,text,size,color,fontObject)
+    local fs=parent:CreateFontString(nil,"OVERLAY",fontObject or "GameFontNormal")
+    fs:SetText(text or "")
+    fs.kuiTone,fs.kuiSize,fs.kuiObject=color,size,fontObject or "GameFontNormal"
+    fs.SetTone=function(self,tone) self.kuiTone=tone;UI.Skin().text(self) end
+    UI.OnTheme(fs,function(self) UI.Skin().text(self) end)
+    return fs
+end
+
+function UI.Surface(frame,radius,fill,border)
+    local name=UI.SkinName()
+    UI.Isolate(frame,name)
+    frame.kuiSurface=true
+    UI.Skins[name].surface(frame,radius,fill,border)
+end
+
+function UI.SetSolid(texture,c)
+    texture:SetTexture(UI.WHITE)
+    texture:SetVertexColor(c[1],c[2],c[3],c[4] or 1)
+end
+
+function UI.DividerPaint(line) UI.Skin().divider(line) end
+
+function UI.Divider(parent)
+    local line=parent:CreateTexture(nil,"ARTWORK")
+    line:SetHeight(1)
+    UI.OnTheme(line,UI.DividerPaint)
+    return line
 end
 
 end
 
 do
-local UI = KikitaUI
-local ADDON = UI.ADDON
-local MEDIA = UI.MEDIA
-local WHITE = UI.WHITE
-local NextName = UI.NextName
-local State = UI.State
-local SIZE = UI.SIZE
-local DENSITY = UI.DENSITY
-local CurDensity = UI.CurDensity
-local CtrlSizeKey = UI.CtrlSizeKey
-local CtrlH = UI.CtrlH
-local Sp = UI.Sp
-local SPACE = UI.SPACE
-local PALETTES = UI.PALETTES
-local ZONE_TREE = UI.ZONE_TREE
-local IsNative = UI.IsNative
-local Pal = UI.Pal
--- =============================================================================
---  Утилиты отрисовки скруглённых рамок для тем Kikita Dark / Light
--- =============================================================================
-local function SetSolid(tex, c)
-    tex:SetTexture(WHITE)
-    tex:SetVertexColor(c[1], c[2], c[3], c[4] or 1)
-end
+-- Plain game look: stock 3.3.5a templates and textures only, no addon media.
+-- Used when KikitaWoWUI is absent (bundled fallback) or the theme is "blizzard".
+local UI=KikitaUI
+local S={}
+UI.Skins.native=S
 
-local function DrawRoundedBox(frame, radius, fillCol, borderCol, layerOffset)
-    local r = radius or 7
-    local bgLayer = (layerOffset == 1) and "BORDER" or "BACKGROUND"
-    local bdLayer = (layerOffset == 1) and "ARTWORK" or "BORDER"
+S.thumbSize=32
+S.nativeScrollbar=true
 
-    if not frame._kuiBox then
-        local b = {}
-        b.cfTL = frame:CreateTexture(nil, bgLayer)
-        b.cfTR = frame:CreateTexture(nil, bgLayer)
-        b.cfBL = frame:CreateTexture(nil, bgLayer)
-        b.cfBR = frame:CreateTexture(nil, bgLayer)
-        for _, t in ipairs({ b.cfTL, b.cfTR, b.cfBL, b.cfBR }) do
-            t:SetTexture(MEDIA .. "corner_fill")
-        end
-        b.cfTR:SetTexCoord(1, 0, 0, 1)
-        b.cfBL:SetTexCoord(0, 1, 1, 0)
-        b.cfBR:SetTexCoord(1, 0, 1, 0)
+local TOOLTIP_BG="Interface\\Tooltips\\UI-Tooltip-Background"
+local TOOLTIP_EDGE="Interface\\Tooltips\\UI-Tooltip-Border"
 
-        b.fMid = frame:CreateTexture(nil, bgLayer)
-        b.fTop = frame:CreateTexture(nil, bgLayer)
-        b.fBot = frame:CreateTexture(nil, bgLayer)
-        b.fL   = frame:CreateTexture(nil, bgLayer)
-        b.fR   = frame:CreateTexture(nil, bgLayer)
-
-        b.csTL = frame:CreateTexture(nil, bdLayer)
-        b.csTR = frame:CreateTexture(nil, bdLayer)
-        b.csBL = frame:CreateTexture(nil, bdLayer)
-        b.csBR = frame:CreateTexture(nil, bdLayer)
-        for _, t in ipairs({ b.csTL, b.csTR, b.csBL, b.csBR }) do
-            t:SetTexture(MEDIA .. "corner_stroke")
-        end
-        b.csTR:SetTexCoord(1, 0, 0, 1)
-        b.csBL:SetTexCoord(0, 1, 1, 0)
-        b.csBR:SetTexCoord(1, 0, 1, 0)
-
-        b.eTop = frame:CreateTexture(nil, bdLayer)
-        b.eBot = frame:CreateTexture(nil, bdLayer)
-        b.eL   = frame:CreateTexture(nil, bdLayer)
-        b.eR   = frame:CreateTexture(nil, bdLayer)
-
-        frame._kuiBox = b
-    end
-
-    local b = frame._kuiBox
-    b.cfTL:ClearAllPoints(); b.cfTL:SetPoint("TOPLEFT", 0, 0); b.cfTL:SetSize(r, r)
-    b.cfTR:ClearAllPoints(); b.cfTR:SetPoint("TOPRIGHT", 0, 0); b.cfTR:SetSize(r, r)
-    b.cfBL:ClearAllPoints(); b.cfBL:SetPoint("BOTTOMLEFT", 0, 0); b.cfBL:SetSize(r, r)
-    b.cfBR:ClearAllPoints(); b.cfBR:SetPoint("BOTTOMRIGHT", 0, 0); b.cfBR:SetSize(r, r)
-
-    b.fMid:ClearAllPoints(); b.fMid:SetPoint("TOPLEFT", r, -r); b.fMid:SetPoint("BOTTOMRIGHT", -r, r)
-    b.fTop:ClearAllPoints(); b.fTop:SetPoint("TOPLEFT", r, 0); b.fTop:SetPoint("TOPRIGHT", -r, 0); b.fTop:SetHeight(r)
-    b.fBot:ClearAllPoints(); b.fBot:SetPoint("BOTTOMLEFT", r, 0); b.fBot:SetPoint("BOTTOMRIGHT", -r, 0); b.fBot:SetHeight(r)
-    b.fL:ClearAllPoints(); b.fL:SetPoint("TOPLEFT", 0, -r); b.fL:SetPoint("BOTTOMLEFT", 0, r); b.fL:SetWidth(r)
-    b.fR:ClearAllPoints(); b.fR:SetPoint("TOPRIGHT", 0, -r); b.fR:SetPoint("BOTTOMRIGHT", 0, r); b.fR:SetWidth(r)
-
-    for _, t in ipairs({ b.cfTL, b.cfTR, b.cfBL, b.cfBR, b.fMid, b.fTop, b.fBot, b.fL, b.fR }) do
-        t:SetVertexColor(fillCol[1], fillCol[2], fillCol[3], fillCol[4] or 1)
-    end
-    for _, t in ipairs({ b.fMid, b.fTop, b.fBot, b.fL, b.fR }) do
-        t:SetTexture(WHITE)
-    end
-
-    local bw = 1
-    b.csTL:ClearAllPoints(); b.csTL:SetPoint("TOPLEFT", 0, 0); b.csTL:SetSize(r, r)
-    b.csTR:ClearAllPoints(); b.csTR:SetPoint("TOPRIGHT", 0, 0); b.csTR:SetSize(r, r)
-    b.csBL:ClearAllPoints(); b.csBL:SetPoint("BOTTOMLEFT", 0, 0); b.csBL:SetSize(r, r)
-    b.csBR:ClearAllPoints(); b.csBR:SetPoint("BOTTOMRIGHT", 0, 0); b.csBR:SetSize(r, r)
-
-    b.eTop:ClearAllPoints(); b.eTop:SetPoint("TOPLEFT", r, 0); b.eTop:SetPoint("TOPRIGHT", -r, 0); b.eTop:SetHeight(bw)
-    b.eBot:ClearAllPoints(); b.eBot:SetPoint("BOTTOMLEFT", r, 0); b.eBot:SetPoint("BOTTOMRIGHT", -r, 0); b.eBot:SetHeight(bw)
-    b.eL:ClearAllPoints(); b.eL:SetPoint("TOPLEFT", 0, -r); b.eL:SetPoint("BOTTOMLEFT", 0, r); b.eL:SetWidth(bw)
-    b.eR:ClearAllPoints(); b.eR:SetPoint("TOPRIGHT", 0, -r); b.eR:SetPoint("BOTTOMRIGHT", 0, r); b.eR:SetWidth(bw)
-
-    for _, t in ipairs({ b.csTL, b.csTR, b.csBL, b.csBR, b.eTop, b.eBot, b.eL, b.eR }) do
-        if borderCol then
-            t:Show()
-            t:SetVertexColor(borderCol[1], borderCol[2], borderCol[3], borderCol[4] or 1)
-        else
-            t:Hide()
-        end
-    end
-    for _, t in ipairs({ b.eTop, b.eBot, b.eL, b.eR }) do
-        t:SetTexture(WHITE)
-    end
-end
-
-local function SetBoxBorder(frame, borderCol)
-    local b = frame and frame._kuiBox
-    if not b then return end
-    for _, t in ipairs({ b.csTL, b.csTR, b.csBL, b.csBR, b.eTop, b.eBot, b.eL, b.eR }) do
-        t:SetVertexColor(borderCol[1], borderCol[2], borderCol[3], borderCol[4] or 1)
-    end
-end
-
-local function SetBoxFill(frame, fillCol)
-    local b = frame and frame._kuiBox
-    if not b then return end
-    for _, t in ipairs({ b.cfTL, b.cfTR, b.cfBL, b.cfBR, b.fMid, b.fTop, b.fBot, b.fL, b.fR }) do
-        t:SetVertexColor(fillCol[1], fillCol[2], fillCol[3], fillCol[4] or 1)
-    end
-end
-
--- Цельная вертикальная пилюля из 3 текстур (не разъезжается на узких скроллбарах 6-8px)
-local function DrawVPill(frame, fillCol, layer)
-    local lyr = layer or "ARTWORK"
-    if not frame._kuiVPill then
-        local p = {}
-        p.top = frame:CreateTexture(nil, lyr)
-        p.top:SetTexture(IsNative() and WHITE or MEDIA .. "circle")
-        p.top:SetTexCoord(0, 1, 0, 0.5)
-        p.mid = frame:CreateTexture(nil, lyr)
-        p.mid:SetTexture(WHITE)
-        p.bot = frame:CreateTexture(nil, lyr)
-        p.bot:SetTexture(IsNative() and WHITE or MEDIA .. "circle")
-        p.bot:SetTexCoord(0, 1, 0.5, 1)
-        frame._kuiVPill = p
-    end
-    local w = frame:GetWidth() or 6
-    local r = w / 2
-    local p = frame._kuiVPill
-    p.top:ClearAllPoints()
-    p.top:SetPoint("TOPLEFT", 0, 0)
-    p.top:SetPoint("TOPRIGHT", 0, 0)
-    p.top:SetHeight(r)
-
-    p.bot:ClearAllPoints()
-    p.bot:SetPoint("BOTTOMLEFT", 0, 0)
-    p.bot:SetPoint("BOTTOMRIGHT", 0, 0)
-    p.bot:SetHeight(r)
-
-    p.mid:ClearAllPoints()
-    p.mid:SetPoint("TOPLEFT", 0, -r)
-    p.mid:SetPoint("BOTTOMRIGHT", 0, r)
-
-    for _, t in ipairs({ p.top, p.mid, p.bot }) do
-        t:SetVertexColor(fillCol[1], fillCol[2], fillCol[3], fillCol[4] or 1)
-    end
-end
-
-local function MakeLabel(parent, text, size, color, fontObj)
-    local object=fontObj or "GameFontNormal"
-    local fs=parent:CreateFontString(nil,"OVERLAY",object)
-    fs:SetText(text or "")
-    local function paint()
-        if IsNative() then
-            fs:SetFontObject(object)
-        else
-            fs:SetFontObject(object)
-            if size then
-                local font=fs:GetFont()
-                fs:SetFont(font,size,"")
-            end
-            local p=Pal()
-            local c=type(color)=="string" and p[color] or color
-            c=c or (object:find("GameFontNormal",1,true) and p.gold or p.textMain)
-            fs:SetTextColor(c[1],c[2],c[3],c[4] or 1)
-            fs:SetShadowOffset(0,0)
-        end
-    end
-    fs.SetTone=function(_,tone) color=tone;paint() end
-    UI.OnTheme(fs,paint)
-    return fs
-end
-
-local function BoxVisible(frame,visible)
-    local box=frame._kuiBox
-    if not box then return end
-    for _,t in pairs(box) do if visible then t:Show() else t:Hide() end end
-end
-
--- Native surfaces use the unmodified Blizzard textures.
-local function NativeSurface(frame,dialog)
+local function backdrop(frame,dialog,bg)
     frame:SetBackdrop({
-        bgFile=dialog and "Interface\\DialogFrame\\UI-DialogBox-Background" or "Interface\\Tooltips\\UI-Tooltip-Background",
-        edgeFile=dialog and "Interface\\DialogFrame\\UI-DialogBox-Border" or "Interface\\Tooltips\\UI-Tooltip-Border",
+        bgFile=bg or TOOLTIP_BG,
+        edgeFile=dialog and "Interface\\DialogFrame\\UI-DialogBox-Border" or TOOLTIP_EDGE,
         tile=true,tileSize=dialog and 32 or 16,edgeSize=dialog and 32 or 12,
-        insets=dialog and {left=11,right=12,top=12,bottom=11} or {left=3,right=3,top=3,bottom=3}
+        insets=dialog and {left=11,right=12,top=12,bottom=11} or {left=3,right=3,top=3,bottom=3},
     })
     frame:SetBackdropColor(1,1,1,1)
     frame:SetBackdropBorderColor(1,1,1,1)
+    frame.kuiBackdrop=true
 end
-local function Surface(frame,r,fill,border)
-    if IsNative() then
-        BoxVisible(frame,false)
-        NativeSurface(frame,false)
-    else
-        frame:SetBackdrop(nil)
-        DrawRoundedBox(frame,r,fill,border)
-        BoxVisible(frame,true)
-        if not border then
-            local b=frame._kuiBox
-            for _,k in ipairs({"csTL","csTR","csBL","csBR","eTop","eBot","eL","eR"}) do b[k]:Hide() end
-        end
-    end
+local function dark(frame,alpha)
+    backdrop(frame,false)
+    frame:SetBackdropColor(0,0,0,alpha or .8)
 end
-function UI.DividerPaint(line)
-    if IsNative() then
-        line:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-OnlineDivider")
-        line:SetVertexColor(1,1,1,1)
-    else
-        SetSolid(line,Pal().bdSubtle)
-    end
-end
-UI.NativeSurface=NativeSurface
 
-UI.SetSolid = SetSolid
-UI.DrawRoundedBox = DrawRoundedBox
-UI.SetBoxBorder = SetBoxBorder
-UI.SetBoxFill = SetBoxFill
-UI.DrawVPill = DrawVPill
-UI.MakeLabel = MakeLabel
-UI.Label = MakeLabel
-UI.BoxVisible = BoxVisible
-UI.Surface = Surface
+local function texture(frame,key,layer,file)
+    local t=UI.Part(frame,"native",key,function()
+        local tex=frame:CreateTexture(nil,layer)
+        if file then tex:SetTexture(file) end
+        return tex
+    end)
+    t:Show()
+    return t
+end
+-- A stock template child that never takes the mouse: our frame owns input.
+local function stock(frame,kind,template,key)
+    local child=UI.Part(frame,"native",key or "stock",function()
+        local f=UI.Frame(kind,UI.NextName("Stock"),frame,template)
+        f:EnableMouse(false)
+        f:SetFrameLevel(frame:GetFrameLevel()+1)
+        return f
+    end)
+    child:Show()
+    return child
+end
+
+local function pressed(child,s)
+    if s.disabled then child:Disable() else
+        child:Enable()
+        child:SetButtonState((s.down or s.selected) and "PUSHED" or "NORMAL")
+    end
+    if (s.hover or s.selected) and not s.disabled then child:LockHighlight() else child:UnlockHighlight() end
+end
+
+function S.text(fs)
+    UI.StockFont(fs,fs.kuiObject)
+    local tone=fs.kuiTone
+    if tone=="textMuted" then fs:SetTextColor(.7,.67,.6,1)
+    elseif tone=="danger" then fs:SetTextColor(1,.3,.3,1)
+    elseif tone=="ok" then fs:SetTextColor(.2,1,.2,1)
+    elseif tone=="warn" then fs:SetTextColor(1,.5,.25,1)
+    elseif tone=="gold" then fs:SetTextColor(1,.82,0,1) end
+end
+
+function S.surface(frame) backdrop(frame,false) end
+function S.divider(line)
+    line:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-OnlineDivider")
+    line:SetVertexColor(1,1,1,1)
+end
+-- The stock dialog background is see-through; a dialog must be opaque, so keep only its border.
+function S.dialog(f)
+    backdrop(f,true,"Interface\\ChatFrame\\ChatFrameBackground")
+    f:SetBackdropColor(.07,.06,.05,1)
+end
+function S.panel(f) dark(f,.6) end
+function S.field(f,s)
+    backdrop(f,false)
+    f:SetBackdropColor(0,0,0,.75)
+    if s.error then f:SetBackdropBorderColor(1,.2,.2,1) end
+    f:SetAlpha(s.disabled and .5 or 1)
+end
+
+function S.button(b,s)
+    b:SetAlpha(1)
+    local label=b.label
+    label:GetParent():ClearAllPoints();label:GetParent():SetAllPoints(b)
+    UI.StockFont(label,s.disabled and "GameFontDisableSmall" or (s.hover or s.selected) and "GameFontHighlightSmall" or "GameFontNormalSmall")
+    if b.hint then UI.Text(b.hint,"textMuted",nil,"GameFontDisableSmall") end
+    if s.style=="close" then
+        local x=stock(b,"Button","UIPanelCloseButton")
+        x:SetSize(32,32);x:ClearAllPoints();x:SetPoint("CENTER")
+        pressed(x,s)
+        return
+    end
+    local child=stock(b,"Button","UIPanelButtonTemplate")
+    local inset=(s.style=="segment" or s.style=="tab" or s.iconOnly) and 0 or 3
+    child:ClearAllPoints();child:SetPoint("CENTER")
+    child:SetSize(b:GetWidth(),math.max(20,b:GetHeight()-inset*2))
+    pressed(child,s)
+    if b.icon then
+        b.icon:SetVertexColor(1,1,1,s.disabled and .4 or 1)
+    end
+    if s.error then label:SetTextColor(1,.3,.3,1) end
+end
+
+function S.segmented() end
+function S.tabbar(f)
+    local line=texture(f,"line","BORDER")
+    line:ClearAllPoints();line:SetPoint("BOTTOMLEFT",0,0);line:SetPoint("BOTTOMRIGHT",0,0);line:SetHeight(1)
+    line:SetTexture(UI.WHITE);line:SetVertexColor(.5,.5,.5,1)
+end
+
+function S.check(f,s)
+    local mark=f.mark
+    local radio=s.type=="radio"
+    mark:SetSize(24,24)
+    local child=stock(mark,"CheckButton",radio and "UIRadioButtonTemplate" or "UICheckButtonTemplate")
+    child:SetSize(radio and 16 or 24,radio and 16 or 24);child:ClearAllPoints();child:SetPoint("CENTER")
+    child:SetChecked((s.checked or s.partial) and true or false)
+    local tick=child:GetCheckedTexture()
+    if tick then tick:SetDesaturated(s.partial and true or false) end
+    if s.disabled then child:Disable() else child:Enable() end
+    if s.hover and not s.disabled then child:LockHighlight() else child:UnlockHighlight() end
+    UI.Text(f.label,s.disabled and "textMuted" or nil,nil,"GameFontHighlightSmall")
+    f:SetAlpha(1)
+end
+
+local SLIDER={bgFile="Interface\\Buttons\\UI-SliderBar-Background",edgeFile="Interface\\Buttons\\UI-SliderBar-Border",
+    tile=true,tileSize=8,edgeSize=8,insets={left=3,right=3,top=6,bottom=6}}
+function S.slider(f,s)
+    local track=UI.Part(f.bar,"native","track",function()
+        local t=UI.Frame("Frame",nil,f.bar)
+        t:SetPoint("LEFT",f.bar,"LEFT",0,0);t:SetPoint("RIGHT",f.bar,"RIGHT",0,0);t:SetHeight(17)
+        t:SetFrameLevel(f.bar:GetFrameLevel())
+        t:SetBackdrop(SLIDER)
+        return t
+    end)
+    track:Show()
+    f.value:ClearAllPoints();f.value:SetPoint("TOPRIGHT",f,"TOPRIGHT",0,0)
+    for _,thumb in ipairs(f.thumbs) do
+        local knob=texture(thumb,"knob","OVERLAY","Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+        knob:SetAllPoints(thumb)
+    end
+    f:SetAlpha(s.disabled and .5 or 1)
+end
+
+function S.dropdown(f,s)
+    local menu=stock(f,"Frame","UIDropDownMenuTemplate")
+    UIDropDownMenu_SetWidth(menu,math.max(20,f:GetWidth()-32))
+    menu:ClearAllPoints();menu:SetPoint("CENTER",f,"CENTER",0,-2)
+    local arrow=_G[menu:GetName().."Button"]
+    if arrow then arrow:EnableMouse(false) end
+    UI.Text(f.label,s.disabled and "textMuted" or nil,nil,"GameFontHighlightSmall")
+    f.label:ClearAllPoints();f.label:SetPoint("LEFT",f,"LEFT",18,0)
+    f:SetAlpha(1)
+end
+
+function S.scroll() end
+
+local function highlight(f,s)
+    local glow=texture(f,"glow","BACKGROUND","Interface\\QuestFrame\\UI-QuestTitleHighlight")
+    glow:SetAllPoints(f);glow:SetBlendMode("ADD")
+    if s.selected then glow:SetVertexColor(1,.82,0,1)
+    elseif s.hover and not s.disabled then glow:SetVertexColor(.5,.6,1,.8)
+    else glow:Hide() end
+end
+function S.row(f,s)
+    highlight(f,s)
+    UI.Text(f.label,s.disabled and "textMuted" or s.gold and "gold" or s.danger and "danger" or nil,nil,"GameFontHighlightSmall")
+    if f.hint then UI.Text(f.hint,"textMuted",nil,"GameFontHighlightSmall") end
+    f:SetAlpha(1)
+end
+
+function S.spinner(f)
+    local t=texture(f,"ring","ARTWORK","Interface\\Buttons\\UI-RefreshButton")
+    t:SetAllPoints(f)
+end
+
+function S.header(f,s)
+    local bg=texture(f,"bg","BACKGROUND","Interface\\FriendsFrame\\WhoFrame-ColumnTabs")
+    bg:SetAllPoints(f);bg:SetTexCoord(.078125,.90625,0,.75)
+    UI.Text(f.label,nil,nil,s.hover and "GameFontNormalSmall" or "GameFontHighlightSmall")
+    if s.sorted then f.label:SetText(f.title..(s.ascending and " ^" or " v")) else f.label:SetText(f.title) end
+end
+
+function S.itemslot(f,s)
+    local bg=texture(f,"bg","BACKGROUND","Interface\\Buttons\\UI-Quickslot2")
+    bg:ClearAllPoints();bg:SetPoint("CENTER");bg:SetSize(f:GetWidth()*1.7,f:GetHeight()*1.7)
+    if s.error then bg:SetVertexColor(1,.2,.2,1) else bg:SetVertexColor(1,1,1,1) end
+    local glow=texture(f,"glow","OVERLAY","Interface\\Buttons\\ButtonHilight-Square")
+    glow:SetAllPoints(f);glow:SetBlendMode("ADD")
+    if not s.hover and not s.selected then glow:Hide() end
+    local edge=texture(f,"quality","OVERLAY","Interface\\Buttons\\UI-ActionButton-Border")
+    edge:ClearAllPoints();edge:SetPoint("CENTER");edge:SetSize(f:GetWidth()*1.7,f:GetHeight()*1.7);edge:SetBlendMode("ADD")
+    if s.quality and s.quality>1 then
+        local r,g,b=GetItemQualityColor(s.quality)
+        edge:SetVertexColor(r,g,b,1)
+    else edge:Hide() end
+    f:SetAlpha(s.locked and .45 or 1)
+end
+
+function S.progress(f,s)
+    f:SetHeight(18)
+    f.label:ClearAllPoints();f.label:SetPoint("CENTER",f,"CENTER",0,0)
+    backdrop(f,false)
+    f:SetBackdropColor(0,0,0,.8)
+    local fill=texture(f,"fill","ARTWORK","Interface\\TargetingFrame\\UI-StatusBar")
+    local width,from=(f:GetWidth()-8)*s.value,0
+    if s.unknown then
+        local room=f:GetWidth()-8
+        from=math.max(0,s.start*room)
+        width=math.max(0,math.min(room,s.start*room+room*.4)-from)
+    end
+    fill:ClearAllPoints();fill:SetPoint("LEFT",4+from,0);fill:SetSize(math.max(1,width),f:GetHeight()-8)
+    if s.variant=="ok" then fill:SetVertexColor(.1,.8,.1,1)
+    elseif s.variant=="danger" then fill:SetVertexColor(.9,.15,.1,1)
+    else fill:SetVertexColor(1,.7,0,1) end
+    if width<1 then fill:Hide() end
+    UI.Text(f.label,nil,nil,"GameFontHighlightSmall")
+end
+
+function S.alert(f,s)
+    dark(f,.85)
+    f.label:ClearAllPoints();f.label:SetPoint("LEFT",f,"LEFT",10,0);f.label:SetWidth(f:GetWidth()-20)
+    local v=s.variant or "warn"
+    if f.title then
+        local room=f:GetWidth()-20-(f.action and f.action:GetWidth()+8 or 0)
+        f.title:ClearAllPoints();f.title:SetPoint("TOPLEFT",f,"TOPLEFT",10,-8);f.title:SetWidth(room)
+        UI.Text(f.title,"gold",nil,"GameFontNormalSmall")
+        f.label:ClearAllPoints();f.label:SetPoint("TOPLEFT",f,"TOPLEFT",10,-26);f.label:SetWidth(room)
+    end
+    UI.Text(f.label,v=="accent" and "gold" or v,nil,"GameFontHighlightSmall")
+end
+function S.toast(f,s)
+    S.alert(f,s)
+    f.label:SetWidth(f:GetWidth()-40)
+end
+function S.showTooltip(target,title,text)
+    local anchor=((target:GetRight() or 0)+220>UIParent:GetWidth()) and "ANCHOR_LEFT" or "ANCHOR_RIGHT"
+    GameTooltip:SetOwner(target,anchor)
+    GameTooltip:SetText(title,1,.82,0)
+    if text then GameTooltip:AddLine(text,1,1,1,true) end
+    GameTooltip:Show()
+end
+function S.hideTooltip() GameTooltip:Hide() end
+function S.pill(f,s)
+    dark(f,.85)
+    UI.Text(f.label,s.variant=="accent" and "gold" or s.variant,nil,"GameFontHighlightSmall")
+end
+function S.badge(f) UI.Text(f.label,nil,nil,"GameFontHighlightSmall") end
+function S.search() end
+
+-- The layout of the game's own MiniMapTracking button (FrameXML/Minimap.xml).
+function S.minimap(b,s)
+    local back=texture(b,"back","BACKGROUND","Interface\\Minimap\\UI-Minimap-Background")
+    back:SetSize(25,25);back:ClearAllPoints();back:SetPoint("TOPLEFT",2,-4);back:SetAlpha(.6)
+    local ring=texture(b,"ring","OVERLAY","Interface\\Minimap\\MiniMap-TrackingBorder")
+    ring:SetSize(54,54);ring:ClearAllPoints();ring:SetPoint("TOPLEFT",0,0)
+    local glow=texture(b,"glow","HIGHLIGHT","Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+    glow:SetAllPoints(b);glow:SetBlendMode("ADD")
+    b.icon:SetSize(20,20);b.icon:ClearAllPoints();b.icon:SetPoint("TOPLEFT",s.down and 8 or 6,s.down and -8 or -6)
+    b:SetAlpha(s.disabled and .45 or 1)
+end
+
+-- Menus use the game's own dropdown lists.
+local host
+local function convert(items,spec)
+    local list={}
+    for _,item in ipairs(items) do
+        local plain=spec.selected==nil
+        local info={text=item.separator and " " or item.label,notCheckable=plain or nil}
+        if item.separator or item.title then
+            info.isTitle=true
+        else
+            info.disabled=item.disabled and true or nil
+            if item.danger then info.colorCode="|cffff4040" end
+            if item.children then
+                info.hasArrow=true
+                info.menuList=convert(item.children,spec)
+            else
+                if not plain then info.checked=item.value==spec.selected end
+                info.func=function() CloseDropDownMenus();spec.onPick(item) end
+            end
+        end
+        list[#list+1]=info
+    end
+    return list
+end
+-- The game's lists do not close on a click elsewhere: an invisible screen-wide
+-- button under them does it (a second click on the dropdown included).
+local catcher,hooked
+local function dismissOnClick()
+    local list=DropDownList1
+    if not list then return end
+    if not catcher then
+        catcher=UI.Frame("Button",nil,UIParent)
+        catcher:SetAllPoints(UIParent)
+        catcher:SetFrameStrata("FULLSCREEN")
+        catcher:RegisterForClicks("LeftButtonUp","RightButtonUp")
+        catcher:SetScript("OnClick",function() S.closeMenus() end)
+    end
+    if not hooked then hooked=true;list:HookScript("OnHide",function() catcher:Hide() end) end
+    for level=1,(UIDROPDOWNMENU_MAXLEVELS or 2) do
+        local frame=_G["DropDownList"..level]
+        if frame then frame:SetFrameStrata("FULLSCREEN_DIALOG") end
+    end
+    catcher:Show()
+end
+function S.openMenu(spec)
+    if not host then host=UI.Frame("Frame",UI.NextName("Menu"),UIParent,"UIDropDownMenuTemplate") end
+    local list=convert(spec.items,spec)
+    if spec.title then table.insert(list,1,{text=spec.title,isTitle=true,notCheckable=true}) end
+    EasyMenu(list,host,spec.cursor and "cursor" or spec.anchor,0,0,"MENU")
+    dismissOnClick()
+end
+function S.closeMenus()
+    if CloseDropDownMenus then CloseDropDownMenus() end
+    if catcher then catcher:Hide() end
+end
+
+-- Confirmations use the game's StaticPopup.
+function S.confirm(spec)
+    StaticPopupDialogs.KIKITA_CONFIRM={
+        text=spec.title and (spec.title.."\n\n"..spec.text) or spec.text,
+        button1=spec.acceptLabel,button2=CANCEL,
+        OnAccept=spec.onAccept,OnCancel=spec.onCancel,
+        timeout=0,whileDead=1,hideOnEscape=1,
+    }
+    StaticPopup_Show("KIKITA_CONFIRM")
+end
 
 end
 
 do
 local UI=KikitaUI
 
-local function tint(texture,c)
-    texture:SetVertexColor(c[1],c[2],c[3],c[4] or 1)
-end
-
--- The stock control owns all its textures, fonts and pressed/disabled states.
--- Its sibling renderer is shown only for Kikita themes.
-local function panelButton(parent,opts,segment)
+-- Every clickable text control is this one. style: button, segment, tab, close, key.
+local function newButton(parent,opts)
     local h=opts.height or UI.CtrlH(opts.size)
-    local button=UI.Frame("Button",nil,parent)
-    button:SetSize(opts.width or (opts.iconOnly and h or 120),h)
-    local stock=UI.Frame("Button",nil,button,"UIPanelButtonTemplate")
-    button._kuiNative=stock
-    local inset=(segment or opts.iconOnly) and 0 or 3
-    local minHeight=segment and 20 or 22
-    local stockHeight=math.max(minHeight,h-inset*2)
-    stock:SetPoint("CENTER",button,"CENTER",0,0)
-    stock:SetWidth(button:GetWidth());stock:SetHeight(stockHeight)
-    -- The wrapper owns mouse input so dragging and consumer hooks work in both skins.
-    stock:EnableMouse(false)
-
-    local label,icon
-    label=button:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-    local font=label:GetFont()
-    label:SetFont(font,opts.size=="sm" and 11 or 12,"")
-    label:SetJustifyH("CENTER");label:SetJustifyV("MIDDLE")
-    label:SetHeight(16)
+    local iconOnly=opts.iconOnly or (opts.iconTex and not opts.label)
+    local b=UI.Frame("Button",nil,parent)
+    b:SetSize(opts.width or (iconOnly and h or 120),h)
+    local s,paint=UI.Widget(b,"button",{style=opts.style or "button",variant=opts.variant,size=opts.size,iconOnly=iconOnly})
+    local over=UI.Overlay(b,2)
+    b.label=over:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+    b.label:SetJustifyH("CENTER");b.label:SetJustifyV("MIDDLE");b.label:SetHeight(16)
     if opts.iconTex then
-        icon=button:CreateTexture(nil,"ARTWORK")
-        icon:SetTexture(opts.iconTex)
+        b.icon=over:CreateTexture(nil,"OVERLAY")
+        b.icon:SetTexture(opts.iconTex)
+        b.icon:SetSize(16,16)
     end
-    local stockIcon
-    if opts.iconTex then
-        stockIcon=stock:CreateTexture(nil,"ARTWORK")
-        stockIcon:SetTexture(opts.iconTex)
+    if s.style=="key" then
+        b.hint=over:CreateFontString(nil,"OVERLAY","GameFontDisableSmall")
+        b.hint.kuiObject="GameFontDisableSmall"
+        b.hint:SetPoint("RIGHT",b,"RIGHT",-13,0)
     end
     local text=opts.label or ""
-    local hover,down,active=false,false,false
     local function layout()
-        local width=button:GetWidth() or 120
-        stockHeight=math.max(minHeight,(button:GetHeight() or h)-inset*2)
-        stock:SetSize(width,stockHeight)
-        if stockIcon then
-            local n=opts.iconOnly and math.max(12,math.floor(stockHeight*.52)) or 13
-            stockIcon:SetSize(n,n);stockIcon:ClearAllPoints()
-            local fs=stock:GetFontString()
-            if opts.iconOnly or text=="" then
-                stockIcon:SetPoint("CENTER",stock,"CENTER",0,0)
-            else
-                local tw=math.min(fs:GetStringWidth() or 0,math.max(1,width-n-20))
-                fs:ClearAllPoints();fs:SetPoint("CENTER",stock,"CENTER",(n+6)/2,0)
-                fs:SetWidth(tw)
-                stockIcon:SetPoint("RIGHT",fs,"LEFT",-6,0)
-            end
-        elseif stock:GetFontString() then
-            stock:GetFontString():SetWidth(math.max(1,width-12))
-        end
-        if label then
-            label:ClearAllPoints()
-            if icon and (opts.iconOnly or text=="") then
-                label:Hide();icon:SetSize(14,14);icon:ClearAllPoints();icon:SetPoint("CENTER",button,"CENTER",0,0)
-            elseif icon then
-                local tw=math.min(label:GetStringWidth() or 0,math.max(1,width-34))
-                label:SetWidth(tw);label:SetPoint("CENTER",button,"CENTER",10,0)
-                icon:SetSize(13,13);icon:ClearAllPoints();icon:SetPoint("RIGHT",label,"LEFT",-6,0)
-            else
-                label:SetWidth(math.max(1,width-14));label:SetPoint("CENTER",button,"CENTER",0,0)
-            end
-        end
-    end
-    button.SetText=function(_,s)
-        text=s or ""
-        stock:SetText((opts.iconOnly and opts.iconTex) and "" or text)
-        if label then label:SetText(text) end
-        layout()
-    end
-    button.GetText=function() return text end
-    local function paint()
-        if UI.IsNative() then
-            UI.BoxVisible(button,false)
-            if label then label:Hide() end
-            if icon then icon:Hide() end
-            stock:Show()
-            if button:IsEnabled() then stock:Enable() else stock:Disable() end
-            if button:IsEnabled() then
-                stock:SetButtonState(down and "PUSHED" or "NORMAL")
-                if active or hover then stock:LockHighlight() else stock:UnlockHighlight() end
-            end
-            button:SetAlpha(1)
-            return
-        end
-        stock:Hide()
-        local p=UI.Pal()
-        local fill,bd,fg=p.bgElevated,p.bdStrong,p.textMain
-        if segment then
-            fill,bd,fg=active and p.accentSoft or {0,0,0,0},active and p.accentBd or nil,active and p.textMain or p.textMuted
-            if hover and not active then fill,fg=p.bgElevated,p.textMain end
-            if down and not active then fill=p.accentSoft end
+        local width=b:GetWidth()
+        b.label:ClearAllPoints()
+        if s.style=="nav" then
+            b.label:SetJustifyH("LEFT")
+            b.label:SetWidth(math.max(1,width-(b.icon and 48 or 22)))
+            b.label:SetPoint("LEFT",b,"LEFT",b.icon and 37 or 11,0);b.label:Show()
+            if b.icon then b.icon:ClearAllPoints();b.icon:SetPoint("LEFT",b,"LEFT",11,0);b.icon:SetSize(16,16) end
+        elseif b.hint then
+            b.label:SetJustifyH("LEFT")
+            b.label:SetWidth(math.max(1,width-34-b.hint:GetStringWidth()))
+            b.label:SetPoint("LEFT",b,"LEFT",13,0)
+        elseif b.icon and (iconOnly or text=="") then
+            b.icon:ClearAllPoints();b.icon:SetPoint("CENTER",b,"CENTER",0,0)
+            b.label:Hide()
+        elseif b.icon then
+            -- The client measures inside the width set before: free it first.
+            b.label:SetWidth(0)
+            b.label:SetWidth(math.min(b.label:GetStringWidth(),math.max(1,width-34)))
+            b.label:SetPoint("CENTER",b,"CENTER",10,0);b.label:Show()
+            b.icon:ClearAllPoints();b.icon:SetPoint("RIGHT",b.label,"LEFT",-6,0)
         else
-            if opts.variant=="primary" then fill,bd,fg=p.accent,p.accent,{1,1,1}
-            elseif opts.variant=="danger" then fill,bd=p.dangerSoft,p.danger
-            elseif opts.variant=="ghost" then fill,bd,fg={0,0,0,0},nil,p.accentBd end
-            if hover then
-                if opts.variant=="ghost" then fill=p.bgElevated
-                elseif opts.variant=="danger" then fill,bd=p.danger,p.danger
-                elseif opts.variant=="primary" then bd={0.65,0.80,1,1}
-                else fill,bd=p.bgPanel,p.accentBd end
-            end
-            if down then
-                if opts.variant=="danger" then fill=p.danger
-                elseif opts.variant~="primary" and opts.variant~="ghost" then fill=p.bgInput end
-            end
+            b.label:SetWidth(math.max(1,width-14))
+            b.label:SetPoint("CENTER",b,"CENTER",0,0);b.label:Show()
         end
-        UI.DrawRoundedBox(button,segment and 5 or 7,fill,bd,segment and 1 or nil)
-        UI.BoxVisible(button,true)
-        if not bd then
-            local b=button._kuiBox
-            for _,k in ipairs({"csTL","csTR","csBL","csBR","eTop","eBot","eL","eR"}) do b[k]:Hide() end
-        end
-        if label then
-            label:SetTextColor(fg[1],fg[2],fg[3],fg[4] or 1)
-            label:SetShadowOffset(0,0);label:Show()
-            if icon and (opts.iconOnly or text=="") then label:Hide() end
-            if icon then tint(icon,fg);icon:Show() end
-            label:ClearAllPoints()
-            if icon and not opts.iconOnly and text~="" then
-                label:SetPoint("CENTER",button,"CENTER",9.5,segment and down and -1 or 0)
-            else label:SetPoint("CENTER",button,"CENTER",0,segment and down and -1 or 0) end
-        end
-        button:SetAlpha(not button:IsEnabled() and 0.45 or down and (segment and 0.78 or 0.76) or hover and ((segment and active) and 0.92 or opts.variant=="primary" and 0.94 or 1) or 1)
     end
-    button._kuiSelect=function(v) active=v and true or false;paint() end
-    button.SetSelected=function(_,v) active=v and true or false;paint() end
-    button:HookScript("OnSizeChanged",layout)
-    button:HookScript("OnEnter",function() hover=true;paint() end)
-    button:HookScript("OnLeave",function() hover=false;down=false;paint() end)
-    button:HookScript("OnMouseDown",function() down=true;paint() end)
-    button:HookScript("OnMouseUp",function() down=false;paint() end)
-    button:HookScript("OnEnable",paint);button:HookScript("OnDisable",paint)
-    button:SetScript("OnClick",function(self,mouse)
+    b.SetText=function(_,value) text=value or "";b.label:SetText(text);layout() end
+    b.GetText=function() return text end
+    b.SetSelected=function(_,v) s.selected=v and true or false;paint() end
+    b.SetError=function(_,v) s.error=v and true or false;paint() end
+    b:HookScript("OnSizeChanged",function() layout();paint() end)
+    UI.Interactive(b,s,paint)
+    b:SetScript("OnClick",function(self,mouse)
         UI.CloseAllMenus()
         if opts.onClick then opts.onClick(self,mouse) end
     end)
-    button:SetText(text)
-    if opts.disabled then button:Disable() end
-    UI.OnTheme(button,paint)
-    if opts.badge then UI.WithBadge(button,opts.badge,opts.badgeVariant) end
-    return button
+    b:SetText(text)
+    if opts.disabled then s.disabled=true;b:Disable() end
+    UI.OnTheme(b,function() paint();layout() end)
+    if opts.badge then b.badge=UI.WithBadge(b,opts.badge,opts.badgeVariant) end
+    return b
 end
+UI._newButton=newButton
 
-function UI.Button(parent,opts) return panelButton(parent,opts or {},false) end
+function UI.Button(parent,opts) return newButton(parent,opts or {}) end
 
 function UI.CloseButton(parent,onClick)
-    local button=UI.Frame("Button",nil,parent)
-    button:SetSize(34,34)
-    local stock=UI.Frame("Button",nil,button,"UIPanelCloseButton")
-    button._kuiNative=stock
-    stock:SetSize(32,32);stock:SetPoint("CENTER",button,"CENTER",0,0)
-    stock:EnableMouse(false)
-    local icon=button:CreateTexture(nil,"ARTWORK")
-    icon:SetSize(12,12)
-    icon:SetPoint("CENTER",button,"CENTER",0,0)
-    local hover,down=false,false
-    local function paint()
-        if UI.IsNative() then
-            UI.BoxVisible(button,false);if icon then icon:Hide() end
-            stock:Show()
-            stock:SetButtonState(down and "PUSHED" or "NORMAL")
-            if hover then stock:LockHighlight() else stock:UnlockHighlight() end
-        else
-            stock:Hide()
-            local p=UI.Pal()
-            UI.DrawRoundedBox(button,7,down and p.bgInput or hover and p.bgPanel or p.bgElevated,hover and p.accentBd or p.bdStrong)
-            UI.BoxVisible(button,true)
-            if icon then icon:SetTexture(UI.MEDIA.."close_x");tint(icon,p.textMain);icon:Show();icon:ClearAllPoints()
-                icon:SetPoint("CENTER",button,"CENTER",0,down and -1 or 0) end
-        end
-    end
-    button:HookScript("OnEnter",function() hover=true;paint() end)
-    button:HookScript("OnLeave",function() hover=false;down=false;paint() end)
-    button:HookScript("OnMouseDown",function() down=true;paint() end)
-    button:HookScript("OnMouseUp",function() down=false;paint() end)
-    button:SetScript("OnClick",onClick)
-    UI.OnTheme(button,paint)
-    return button
+    return newButton(parent,{style="close",width=28,height=28,onClick=onClick})
 end
 
+-- One row of equal parts; one of them is selected.
 function UI.Segmented(parent,options,value,onChange,width)
     local frame=UI.Frame("Frame",nil,parent)
     local h=UI.CtrlH()
     width=width or 360
     frame:SetSize(width,h)
-    local selected=value
-    local buttons={}
-    local gap,pad=3,3
+    local _,paint=UI.Widget(frame,"segmented")
+    local selected,buttons=value,{}
+    local gap,pad=3,4 -- 1px border + 3px padding
     local w=math.floor((width-pad*2-gap*math.max(0,#options-1))/math.max(1,#options))
-    local function paint()
-        if UI.IsNative() then UI.BoxVisible(frame,false)
-        else
-            local p=UI.Pal()
-            UI.DrawRoundedBox(frame,7,p.bgInput,p.bdSubtle);UI.BoxVisible(frame,true)
-        end
-        for i,b in ipairs(buttons) do b._kuiSelect(options[i][1]==selected) end
+    local function sync()
+        for i,b in ipairs(buttons) do b:SetSelected(options[i][1]==selected) end
     end
     for i,item in ipairs(options) do
         local key=item[1]
-        local b=panelButton(frame,{label=item[2],width=w,height=h-pad*2,onClick=function()
-            if selected~=key then selected=key;paint();if onChange then onChange(key) end end
-        end},true)
+        local b=newButton(frame,{style="segment",label=item[2],width=w,height=h-pad*2,onClick=function()
+            if selected~=key then selected=key;sync();if onChange then onChange(key) end end
+        end})
         b:SetPoint("LEFT",frame,"LEFT",pad+(i-1)*(w+gap),0)
         buttons[i]=b
     end
-    frame.SetValue=function(_,v) selected=v;paint() end
+    frame.buttons=buttons
+    frame.SetValue=function(_,v) selected=v;sync() end
     frame.GetValue=function() return selected end
+    sync()
     UI.OnTheme(frame,paint)
     return frame
 end
 
-function UI.Pill(parent,text,variant)
-    local f=UI.Frame("Frame",nil,parent)
-    local label=UI.Label(f,text,11,nil,"GameFontHighlightSmall")
-    label:SetPoint("CENTER")
-    f:SetSize(math.max(58,(label:GetStringWidth() or 0)+18),22)
-    UI.OnTheme(f,function()
-        local p=UI.Pal()
-        UI.Surface(f,9,p[(variant or "accent").."Soft"] or p.accentSoft,
-            p[(variant or "accent").."Bd"] or p[variant or "accent"] or p.bdSubtle)
-    end)
-    return f
-end
-
-function UI.Alert(parent,width,text,variant)
-    local f=UI.Frame("Frame",nil,parent)
-    f:SetSize(width,28)
-    local label=UI.Label(f,text,11,nil,"GameFontHighlightSmall")
-    label:SetPoint("LEFT",10,0)
-    UI.OnTheme(f,function()
-        local p=UI.Pal()
-        local v=variant or "warn"
-        UI.Surface(f,6,p[v.."Soft"] or p.warnSoft,p[v] or p.warn)
-    end)
-    return f
-end
-
-function UI.WithBadge(target,count,variant)
-    local f=UI.Frame("Frame",nil,target)
-    f:SetSize(18,18);f:SetPoint("TOPRIGHT",target,"TOPRIGHT",6,6)
-    f:SetFrameLevel(target:GetFrameLevel()+5)
-    local bg=f:CreateTexture(nil,"BACKGROUND")
-    bg:SetAllPoints()
-    local label=f:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-    label:SetPoint("CENTER")
-    UI.OnTheme(f,function()
-        if UI.IsNative() then bg:Hide();label:SetFontObject("GameFontHighlightSmall")
-        else
-            local p=UI.Pal()
-            bg:SetTexture(UI.MEDIA.."circle");tint(bg,p[variant or "accent"] or p.accent);bg:Show()
-            label:SetTextColor(1,1,1,1)
-        end
-    end)
-    f.SetCount=function(self,n)
-        label:SetText(tostring(n or 0))
-        if n and n>0 then self:Show() else self:Hide() end
+-- items: {{value,label,disabled}}. Tabs wrap onto a new line when they do not fit.
+function UI.Tabs(parent,items,value,onChange,width)
+    local frame=UI.Frame("Frame",nil,parent)
+    width=width or 360
+    local h,gap=UI.CtrlH(),4
+    local _,paint=UI.Widget(frame,"tabbar")
+    local selected,buttons=value or (items[1] and items[1].value),{}
+    local function sync()
+        for i,b in ipairs(buttons) do b:SetSelected(items[i].value==selected) end
     end
-    f:SetCount(count)
-    return f
+    local x,y=0,0
+    for i,item in ipairs(items) do
+        local key=item.value
+        local b=newButton(frame,{style="tab",label=item.label,disabled=item.disabled,onClick=function()
+            if selected~=key then selected=key;sync();if onChange then onChange(key) end end
+        end})
+        local w=math.min(width,math.max(60,b.label:GetStringWidth()+28))
+        b:SetWidth(w)
+        if x>0 and x+w>width then x,y=0,y+h+gap end
+        b:SetPoint("TOPLEFT",frame,"TOPLEFT",x,-y)
+        x=x+w+gap
+        buttons[i]=b
+    end
+    frame:SetSize(width,y+h+1)
+    frame.buttons=buttons
+    frame.SetValue=function(_,v) selected=v;sync() end
+    frame.GetValue=function() return selected end
+    sync()
+    UI.OnTheme(frame,paint)
+    return frame
 end
 
-UI.UI_Button=UI.Button;UI.UI_CloseButton=UI.CloseButton
-UI.UI_Segmented=UI.Segmented;UI.UI_Pill=UI.Pill
-UI.UI_Alert=UI.Alert;UI.UI_WithBadge=UI.WithBadge
+-- Key binding capture. The consumer checks conflicts and applies the binding.
+local function T(...) return KikitaLocale.Shared(...) end
+function UI.Keybind(parent,value,onChange,width,title)
+    local current=value or ""
+    local button,capture
+    local function shown() return current~="" and (tostring(current):gsub("(%a)%-","%1 + ")) or T("ui.keyNone") end
+    local function describe(key)
+        button.hint:SetText(key);button:SetText(title or T("ui.keyTitle"));button.Refresh()
+    end
+    local function stop()
+        button.kui.capturing=false
+        button:EnableKeyboard(false)
+        button:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        button:SetScript("OnKeyDown",nil)
+        describe(shown())
+        if capture then capture:Hide() end
+        if UI.cancelCapture==stop then UI.cancelCapture=nil end
+    end
+    local ignored={LSHIFT=1,RSHIFT=1,LCTRL=1,RCTRL=1,LALT=1,RALT=1,SHIFT=1,CTRL=1,ALT=1,UNKNOWN=1,ENTER=1,NUMPADENTER=1,PRINTSCREEN=1}
+    local function captured(key)
+        if key=="ESCAPE" then stop();return end
+        if ignored[key] then return end
+        local prefix=(IsAltKeyDown() and "ALT-" or "")..(IsControlKeyDown() and "CTRL-" or "")..(IsShiftKeyDown() and "SHIFT-" or "")
+        current=prefix..key
+        stop()
+        if onChange then onChange(current) end
+    end
+    button=UI._newButton(parent,{style="key",label=title or T("ui.keyTitle"),width=width or 240,onClick=function()
+        if InCombatLockdown() then return end
+        if UI.cancelCapture then UI.cancelCapture() end
+        UI.cancelCapture=stop
+        button.kui.capturing=true;button.kui.error=false
+        describe(T("ui.pressKey"))
+        button:EnableKeyboard(true)
+        button:RegisterEvent("PLAYER_REGEN_DISABLED")
+        button:SetScript("OnKeyDown",function(_,key) captured(key) end)
+        capture:Show()
+    end})
+    -- Mouse buttons 3-5 are bindable; a left or right click elsewhere cancels.
+    capture=UI.Frame("Button",nil,button)
+    capture:SetAllPoints(UIParent)
+    capture:SetFrameStrata("FULLSCREEN_DIALOG")
+    capture:SetFrameLevel(button:GetFrameLevel()+30)
+    capture:RegisterForClicks("AnyUp")
+    capture:SetScript("OnClick",function(_,mouse)
+        captured(({MiddleButton="BUTTON3",Button4="BUTTON4",Button5="BUTTON5"})[mouse] or "ESCAPE")
+    end)
+    capture:Hide()
+    button.capture=capture
+    describe(shown())
+    button.SetValue=function(_,key) current=key or "";stop() end
+    button.GetValue=function() return current end
+    button.CancelCapture=stop
+    button:SetScript("OnEvent",stop)
+    button:HookScript("OnHide",stop)
+    button:EnableKeyboard(false)
+    return button
+end
+
+-- A sidebar item. opts: {label,icon,badge,active,width,onClick}
+function UI.NavItem(parent,opts)
+    local b=UI._newButton(parent,{style="nav",label=opts.label,iconTex=opts.icon and UI.hasMedia and UI.MEDIA..opts.icon or nil,
+        width=opts.width or 200,onClick=opts.onClick,badge=opts.badge,disabled=opts.disabled})
+    if b.badge then
+        b.badge:ClearAllPoints();b.badge:SetPoint("RIGHT",b,"RIGHT",-10,0)
+        b.label:SetWidth(math.max(1,(opts.width or 200)-(b.icon and 74 or 48)))
+    end
+    b.SetActive=b.SetSelected
+    if opts.active then b:SetActive(true) end
+    return b
+end
 
 end
 
 do
 local UI=KikitaUI
 
--- The scroll child stays attached to the same ScrollFrame for every theme.
--- UIPanelScrollFrameTemplate supplies the native arrows, track and thumb.
-function UI.Scroll(parent,width,height,trackWidth)
-    trackWidth=trackWidth or 8
-    local frame=UI.Frame("Frame",nil,parent)
-    frame:SetSize(width or 200,height or 100)
-    local sf=UI.Frame("ScrollFrame",UI.NextName("Scroll"),frame,"UIPanelScrollFrameTemplate")
-    local native=_G[sf:GetName().."ScrollBar"]
-    local up=_G[sf:GetName().."ScrollBarScrollUpButton"]
-    local dn=_G[sf:GetName().."ScrollBarScrollDownButton"]
-    local track=UI.Frame("Frame",nil,frame)
-    track:SetWidth(trackWidth);track:SetPoint("TOPRIGHT",0,-2);track:SetPoint("BOTTOMRIGHT",0,2)
-    local thumb=UI.Frame("Button",nil,track)
-    thumb:SetWidth(trackWidth);thumb:SetHeight(24)
-    local syncing,mode=false,nil
-    local function sync()
-        if syncing then return end
-        syncing=true
-        local max=sf:GetVerticalScrollRange() or 0
-        local cur=math.max(0,math.min(max,sf:GetVerticalScroll() or 0))
-        local nativeMode=UI.IsNative()
-        local overflow=max>1
-        local nextMode=not overflow and "none" or nativeMode and "native" or "custom"
-        if mode~=nextMode then
-            mode=nextMode
-            sf:ClearAllPoints();sf:SetPoint("TOPLEFT",frame,"TOPLEFT",0,0)
-            sf:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",nextMode=="native" and -24 or nextMode=="custom" and -(trackWidth+4) or 0,0)
-        end
-        sf:EnableMouseWheel(overflow)
-        if cur~=(sf:GetVerticalScroll() or 0) then sf:SetVerticalScroll(cur) end
-        if native then
-            if nextMode=="native" then
-                native:Show();native:SetMinMaxValues(0,max);native:SetValueStep(14)
-                if native:GetValue()~=cur then native:SetValue(cur) end
-                if up then if cur<=0.5 then up:Disable() else up:Enable() end end
-                if dn then if cur>=max-0.5 then dn:Disable() else dn:Enable() end end
-            else native:Hide() end
-        end
-        if nextMode=="custom" then
-            track:Show()
-            local h=track:GetHeight() or 0
-            local view=sf:GetHeight() or 0
-            local th=math.max(20,math.min(h,h*view/math.max(1,view+max)))
-            thumb:SetHeight(th);thumb:ClearAllPoints()
-            thumb:SetPoint("TOP",track,"TOP",0,-(h-th)*math.max(0,math.min(1,cur/max)))
-        else track:Hide() end
-        syncing=false
-    end
-    if native then
-        native:SetScript("OnValueChanged",function(_,v)
-            if not syncing then sf:SetVerticalScroll(v or 0) end
-        end)
-    end
-    local function paint()
-        if not UI.IsNative() then
-            local p=UI.Pal()
-            UI.DrawVPill(track,p.bdSubtle,"BACKGROUND")
-            UI.DrawVPill(thumb,p.bdStrong,"ARTWORK")
-        end
-        sync()
-    end
-    frame.scroll=sf;frame.track=track;frame._kuiNative=native
-    frame.SetContent=function(_,child)
-        sf:SetScrollChild(child);sf:UpdateScrollChildRect();sync()
-    end
-    frame.SyncScroll=sync
-    sf:SetScript("OnScrollRangeChanged",sync)
-    sf:SetScript("OnVerticalScroll",sync)
-    sf:SetScript("OnMouseWheel",function(_,delta)
-        sf:SetVerticalScroll(math.max(0,math.min(sf:GetVerticalScrollRange() or 0,(sf:GetVerticalScroll() or 0)-delta*28)))
-        sync()
+-- The face of the labels; InputBoxTemplate comes with the chat font.
+local function labelFace(eb)
+    local o=_G.GameFontHighlightSmall
+    return (o and o.GetFont and o:GetFont()) or (eb:GetFont())
+end
+
+-- Behaviour shared by single and multi line edit boxes.
+local function pressed() return IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton") end
+
+local function focusable(box,eb,s,paint)
+    -- The client keeps the keyboard in an edit box until Enter or Escape: a
+    -- press anywhere else, the game world included, gives it back to the game.
+    local held
+    eb:SetScript("OnUpdate",function(self)
+        if not s.focus then return end
+        local down=pressed() and true or false
+        if down and not held and not MouseIsOver(box) then self:ClearFocus() end
+        held=down
     end)
-    track:EnableMouse(true)
-    track:SetScript("OnMouseDown",function()
-        local top=track:GetTop()
-        local h=track:GetHeight()-thumb:GetHeight()
-        if not top or h<=0 then return end
-        local _,y=GetCursorPosition();y=y/track:GetEffectiveScale()
-        sf:SetVerticalScroll(math.max(0,math.min(1,(top-y-thumb:GetHeight()/2)/h))*(sf:GetVerticalScrollRange() or 0))
+    eb:SetScript("OnEditFocusGained",function(self) held=true;s.focus=true;UI.State.activeEditBox=self;paint() end)
+    eb:SetScript("OnEditFocusLost",function(self)
+        s.focus=false
+        if UI.State.activeEditBox==self then UI.State.activeEditBox=nil end
+        paint()
     end)
-    thumb:SetScript("OnMouseDown",function(self)
-        local _,y=GetCursorPosition()
-        local start=y/track:GetEffectiveScale()
-        local scroll=sf:GetVerticalScroll() or 0
-        self:SetScript("OnUpdate",function()
-            local h=track:GetHeight()-thumb:GetHeight()
-            if h<=0 then return end
-            local _,now=GetCursorPosition()
-            local value=scroll+(start-now/track:GetEffectiveScale())/h*(sf:GetVerticalScrollRange() or 0)
-            sf:SetVerticalScroll(math.max(0,math.min(sf:GetVerticalScrollRange() or 0,value)))
-        end)
-    end)
-    thumb:SetScript("OnMouseUp",function(self) self:SetScript("OnUpdate",nil) end)
-    thumb:HookScript("OnHide",function(self) self:SetScript("OnUpdate",nil) end)
-    UI.OnTheme(frame,paint)
-    return frame
+    eb:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
+    box:HookScript("OnHide",function() eb:ClearFocus() end)
+end
+
+function UI.ClearAllFocus()
+    local eb=UI.State.activeEditBox
+    UI.State.activeEditBox=nil
+    if eb then eb:ClearFocus() end
 end
 
 function UI.Input(parent,width,text,onChange,numeric,size)
@@ -804,42 +836,79 @@ function UI.Input(parent,width,text,onChange,numeric,size)
     local name=UI.NextName("Edit")
     local eb=UI.Frame("EditBox",name,box,"InputBoxTemplate")
     local pieces={_G[name.."Left"],_G[name.."Middle"],_G[name.."Right"]}
-    local font,fs,flags=eb:GetFont()
+    local font,fontSize,flags=eb:GetFont()
     local r,g,b,a=eb:GetTextColor()
-    local sx,sy=eb:GetShadowOffset()
+    local s={}
     eb:SetAutoFocus(false)
     if numeric then eb:SetNumeric(true);eb:SetJustifyH("CENTER") end
     eb:SetText(text or "")
+    local inset=0
     local function paint()
         local native=UI.IsNative()
-        for _,t in pairs(pieces) do if native then t:Show() else t:Hide() end end
+        for _,piece in pairs(pieces) do if native then piece:Show() else piece:Hide() end end
         eb:ClearAllPoints()
         if native then
-            box:SetBackdrop(nil);UI.BoxVisible(box,false)
-            eb:SetSize(width,math.max(20,h-8));eb:SetPoint("CENTER",box,"CENTER",0,0)
-            eb:SetTextInsets(6,6,0,0)
-            eb:SetFont(font,fs,flags or "");eb:SetTextColor(r or 1,g or 1,b or 1,a or 1)
-            eb:SetShadowOffset(sx or 0,sy or 0)
+            UI.Isolate(box,"native")
+            if box.kuiBackdrop then box:SetBackdrop(nil);box.kuiBackdrop=false end
+            eb:SetSize(width-inset,math.max(20,h-8));eb:SetPoint("LEFT",box,"LEFT",inset+4,0)
+            eb:SetTextInsets(4,6,0,0)
+            eb:SetFont(font,fontSize,flags or "");eb:SetTextColor(r or 1,g or 1,b or 1,s.error and .7 or a or 1)
+            eb:SetShadowOffset(1,-1)
+            box:SetAlpha(s.disabled and .5 or 1)
         else
-            local p=UI.Pal()
-            UI.Surface(box,7,p.bgInput,eb:HasFocus() and p.accentBd or p.bdStrong)
-            eb:SetPoint("TOPLEFT",box,"TOPLEFT",9,-4);eb:SetPoint("BOTTOMRIGHT",box,"BOTTOMRIGHT",-9,4)
+            UI.Isolate(box,"kikita")
+            UI.Skins.kikita.field(box,s)
+            eb:SetPoint("TOPLEFT",box,"TOPLEFT",11+inset,-4);eb:SetPoint("BOTTOMRIGHT",box,"BOTTOMRIGHT",-11,4)
             eb:SetTextInsets(0,0,0,0);eb:SetFontObject("GameFontHighlightSmall")
-            eb:SetTextColor(p.textMain[1],p.textMain[2],p.textMain[3],1);eb:SetShadowOffset(0,0)
+            UI.Skins.kikita.font(eb,13,false,labelFace(eb))
+            local c=UI.Pal().textMain
+            eb:SetTextColor(c[1],c[2],c[3],1);eb:SetShadowOffset(0,0)
         end
     end
-    UI.OnTheme(box,paint)
-    eb:SetScript("OnEditFocusGained",function(self) UI.State.activeEditBox=self;paint() end)
-    eb:SetScript("OnEditFocusLost",function(self) if UI.State.activeEditBox==self then UI.State.activeEditBox=nil end;paint() end)
-    eb:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
-    eb:SetScript("OnEnterPressed",function(self) self:ClearFocus() end)
-    eb:SetScript("OnTextChanged",function(self,user) if user and onChange then onChange(self:GetText()) end end)
+    box.Refresh=paint
+    focusable(box,eb,s,paint)
+    eb:SetScript("OnEnterPressed",function(self) self:ClearFocus();if box.onEnter then box.onEnter(self:GetText()) end end)
+    eb:SetScript("OnTextChanged",function(self,user)
+        if user and onChange then onChange(self:GetText()) end
+        if box.onText then box.onText(self:GetText()) end
+    end)
     box.editBox=eb
     for _,method in ipairs({"SetText","GetText","SetFocus","ClearFocus","SetMaxLetters","SetNumeric","HighlightText"}) do
-        local name=method
-        box[name]=function(_,...) return eb[name](eb,...) end
+        local key=method
+        box[key]=function(_,...) return eb[key](eb,...) end
     end
-    box:HookScript("OnHide",function() eb:ClearFocus() end)
+    box.SetError=function(_,v) s.error=v and true or false;paint() end
+    box.SetEnabled=function(_,v)
+        s.disabled=not v
+        if v then eb:EnableMouse(true) else eb:ClearFocus();eb:EnableMouse(false) end
+        paint()
+    end
+    box.SetLeftInset=function(_,v) inset=v;paint() end
+    UI.OnTheme(box,paint)
+    return box
+end
+
+-- Input with a magnifier, a placeholder and a clear button.
+function UI.Search(parent,width,placeholder,onChange)
+    local box
+    box=UI.Input(parent,width,"",onChange)
+    local over=UI.Overlay(box,4)
+    local hint=UI.Label(over,placeholder or SEARCH,13,"textMuted","GameFontDisableSmall")
+    hint:SetPoint("LEFT",box,"LEFT",35,0)
+    local clear=UI.Button(over,{label="x",variant="ghost",width=24,height=22,onClick=function()
+        box:SetText("");box:SetFocus()
+        if onChange then onChange("") end
+    end})
+    clear:SetPoint("RIGHT",box,"RIGHT",-3,0)
+    local function sync(text)
+        if (text or box:GetText() or "")=="" then hint:Show();clear:Hide() else hint:Hide();clear:Show() end
+    end
+    local _,paint=UI.Widget(over,"search")
+    box.onText=sync
+    box.clear,box.hint=clear,hint
+    box:SetLeftInset(24)
+    UI.OnTheme(over,paint)
+    sync("")
     return box
 end
 
@@ -848,37 +917,34 @@ function UI.TextArea(parent,width,minHeight,maxHeight,text,onChange)
     box:SetSize(width,minHeight)
     local scroll=UI.Scroll(box,width-16,minHeight-16,6)
     scroll:ClearAllPoints()
-    scroll:SetPoint("TOPLEFT",8,-8);scroll:SetPoint("BOTTOMRIGHT",-8,8)
+    scroll:SetPoint("TOPLEFT",11,-9);scroll:SetPoint("BOTTOMRIGHT",-11,9)
     local eb=UI.Frame("EditBox",nil,scroll.scroll)
     eb:SetMultiLine(true);eb:SetAutoFocus(false)
     eb:SetFontObject("GameFontHighlightSmall")
     eb:SetWidth(width-22);eb:SetText(text or "");eb:SetMaxLetters(65536)
     local function resize()
-        local raw=eb:GetText() or ""
         local lines=1
-        for _ in raw:gmatch("\n") do lines=lines+1 end
-        box:SetHeight(math.max(minHeight,math.min(maxHeight,lines*15+18)))
+        for _ in (eb:GetText() or ""):gmatch("\n") do lines=lines+1 end
+        box:SetHeight(math.max(minHeight,math.min(maxHeight,lines*16+18)))
         eb:SetWidth(width-22)
         scroll.scroll:UpdateScrollChildRect();scroll:SyncScroll()
         if (scroll.scroll:GetVerticalScrollRange() or 0)>1 then
-            eb:SetWidth(width-(UI.IsNative() and 46 or 33));scroll.scroll:UpdateScrollChildRect()
+            eb:SetWidth(width-(UI.Skin().nativeScrollbar and 46 or 33));scroll.scroll:UpdateScrollChildRect()
         end
     end
-    local function paint()
-        local p=UI.Pal()
-        UI.Surface(box,7,p.bgInput,eb:HasFocus() and p.accentBd or p.bdStrong)
-        if UI.IsNative() then
-            eb:SetFontObject("GameFontHighlightSmall")
-        else
-            eb:SetFontObject("GameFontHighlightSmall")
-            eb:SetTextColor(p.textMain[1],p.textMain[2],p.textMain[3],1);eb:SetShadowOffset(0,0)
-        end
-    end
+    local s,paintField=UI.Widget(box,"field")
     local ready=false
-    UI.OnTheme(box,function() paint();if ready then resize() end end)
-    eb:SetScript("OnEditFocusGained",function(self) UI.State.activeEditBox=self;paint() end)
-    eb:SetScript("OnEditFocusLost",function(self) if UI.State.activeEditBox==self then UI.State.activeEditBox=nil end;paint() end)
-    eb:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
+    local function paint()
+        paintField()
+        UI.StockFont(eb,"GameFontHighlightSmall")
+        if not UI.IsNative() then
+            UI.Skins.kikita.font(eb,12,false,labelFace(eb))
+            local c=UI.Pal().textMain
+            eb:SetTextColor(c[1],c[2],c[3],1);eb:SetShadowOffset(0,0)
+        end
+        if ready then resize() end
+    end
+    focusable(box,eb,s,paint)
     eb:SetScript("OnTextChanged",function(self,user) if user and onChange then onChange(self:GetText()) end;resize() end)
     eb:SetScript("OnCursorChanged",function(_,_,y,_,h)
         if not y or not h then return end
@@ -887,228 +953,134 @@ function UI.TextArea(parent,width,minHeight,maxHeight,text,onChange)
         if -y<cur then sf:SetVerticalScroll(math.max(0,-y))
         elseif -y+h>cur+(sf:GetHeight() or 0) then sf:SetVerticalScroll(-y+h-(sf:GetHeight() or 0)) end
     end)
-    box.editBox=eb;box.scroll=scroll
+    box.editBox,box.scroll=eb,scroll
     box:EnableMouse(true);box:SetScript("OnMouseDown",function() eb:SetFocus() end)
-    box:HookScript("OnHide",function() eb:ClearFocus() end)
-    scroll:SetContent(eb);ready=true;resize()
+    scroll:SetContent(eb)
+    UI.OnTheme(box,paint)
+    ready=true;resize()
     return box
 end
-UI.UI_Input=UI.Input;UI.UI_TextArea=UI.TextArea
 
 end
 
 do
 local UI=KikitaUI
 
-function UI.Check(parent,label,checked,onChange,radio)
-    local row=UI.Frame("Frame",nil,parent)
-    row:SetSize(300,24)
-    local native=UI.Frame("CheckButton",UI.NextName("Check"),row,radio and "UIRadioButtonTemplate" or "UICheckButtonTemplate")
-    native._kuiStock=true
-    native:SetSize(24,24);native:SetPoint("LEFT",row,"LEFT",0,0)
-    local btn=UI.Frame("Button",nil,row)
-    btn:SetSize(18,18);btn:SetPoint("LEFT",row,"LEFT",2,0)
-    local icon=btn:CreateTexture(nil,"OVERLAY")
-    icon:SetSize(radio and 8 or 16,radio and 8 or 16)
-    icon:SetPoint("CENTER",btn,"CENTER",0,0)
-    local text=UI.Label(row,label,12,nil,"GameFontHighlightSmall")
-    text:SetPoint("LEFT",row,"LEFT",28,0)
-    local value=checked and true or false
-    local hover,down=false,false
-    local function paint()
-        text:ClearAllPoints();text:SetPoint("LEFT",row,"LEFT",UI.IsNative() and 30 or 28,0)
-        native:SetChecked(value)
-        local hit=math.max(120,(text:GetStringWidth() or 0)+16)
-        native:SetHitRectInsets(0,-hit,0,0)
-        btn:SetHitRectInsets(0,-hit,-3,-3)
-        if UI.IsNative() then
-            native:Show();btn:Hide()
-            return
-        end
-        native:Hide();btn:Show()
-        local p=UI.Pal()
-        local fill=value and p.accent or hover and p.bgElevated or p.bgInput
-        UI.DrawRoundedBox(btn,5,fill,value and p.accent or hover and p.accentBd or p.bdStrong)
-        UI.BoxVisible(btn,true)
-        if icon then
-            icon:SetTexture(radio and UI.MEDIA.."circle" or "Interface\\Buttons\\UI-CheckBox-Check")
-            if not radio then icon:SetDesaturated(true) end
-            icon:SetVertexColor(1,1,1,1)
-            if value then icon:Show() else icon:Hide() end
-        end
-        btn:SetAlpha(down and 0.76 or hover and value and 0.90 or 1)
-    end
-    local function change(v)
+-- Check box, radio button and switch: the whole row is clickable.
+local function toggle(parent,label,checked,onChange,kind)
+    local row=UI.Frame("Button",nil,parent)
+    local gap=kind=="switch" and 44 or 24
+    local s,paint=UI.Widget(row,"check",{type=kind,checked=checked and true or false})
+    row.mark=UI.Frame("Frame",nil,row)
+    row.mark:SetPoint("LEFT",row,"LEFT",0,0)
+    row.label=UI.Overlay(row,3):CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+    row.label.kuiObject="GameFontHighlightSmall"
+    row.label:SetText(label or "")
+    row.label:SetPoint("LEFT",row,"LEFT",gap,0)
+    row:SetSize(gap+math.max(90,row.label:GetStringWidth()+8),24)
+    UI.Interactive(row,s,paint)
+    row:SetScript("OnClick",function()
         UI.CloseAllMenus()
-        if radio then v=true end
-        if value~=v then value=v;paint();if onChange then onChange(value) end end
-    end
-    native:SetScript("OnClick",function(self)
-        if radio and value then self:SetChecked(true);return end
-        change(self:GetChecked() and true or false)
+        local v
+        if kind=="radio" then v=true else v=not s.checked end
+        if s.checked~=v or s.partial then s.partial=false;s.checked=v;paint();if onChange then onChange(v) end end
     end)
-    btn:SetScript("OnClick",function() change(not value) end)
-    btn:HookScript("OnEnter",function() hover=true;paint() end)
-    btn:HookScript("OnLeave",function() hover=false;down=false;paint() end)
-    btn:HookScript("OnMouseDown",function() down=true;paint() end)
-    btn:HookScript("OnMouseUp",function() down=false;paint() end)
-    row.SetChecked=function(_,v) value=v and true or false;paint() end
-    row.GetChecked=function() return value end
-    UI.OnTheme(row,paint)
+    row.SetChecked=function(_,v) s.checked=v and true or false;s.partial=false;paint() end
+    row.SetPartial=function(_,v) s.partial=v and true or false;paint() end
+    row.GetChecked=function() return s.checked end
+    UI.OnTheme(row,function()
+        paint()
+        row:SetSize(gap+math.max(90,row.label:GetStringWidth()+8),24)
+    end)
     return row
 end
-function UI.Radio(parent,label,checked,onChange) return UI.Check(parent,label,checked,onChange,true) end
+function UI.Check(parent,label,checked,onChange,radio) return toggle(parent,label,checked,onChange,radio and "radio" or "check") end
+function UI.Radio(parent,label,checked,onChange) return toggle(parent,label,checked,onChange,"radio") end
+function UI.Switch(parent,label,checked,onChange) return toggle(parent,label,checked,onChange,"switch") end
 
+-- One and two thumb sliders share geometry; the skin only paints.
 local function slider(parent,width,label,minV,maxV,step,lo,hi,onChange)
     local frame=UI.Frame("Frame",nil,parent)
-    frame:SetSize(width,46)
-    local title=UI.Label(frame,label,12,"textMain","GameFontNormalSmall")
-    title:SetPoint("TOPLEFT",frame,"TOPLEFT",0,0)
+    frame:SetSize(width,56)
+    local title=UI.Label(frame,label,13,"textMain","GameFontNormalSmall")
+    title:SetPoint("LEFT",frame,"TOPLEFT",0,-11)
     local value=UI.Label(frame,"",12,"textMain","GameFontHighlightSmall")
     value:SetPoint("TOPRIGHT",frame,"TOPRIGHT",0,0)
+    frame.value=value
     local bar=UI.Frame("Frame",nil,frame)
-    bar:SetSize(width,24);bar:SetPoint("BOTTOMLEFT",frame,"BOTTOMLEFT",0,0)
-    local track=bar:CreateTexture(nil,"BACKGROUND")
-    local fill=bar:CreateTexture(nil,"BORDER")
-    local nativeBar=UI.Frame("Frame",nil,bar)
-    nativeBar:SetAllPoints(bar)
-    local nativeSlider
-    if hi==nil then
-        local name=UI.NextName("Slider")
-        nativeSlider=UI.Frame("Slider",name,bar,"OptionsSliderTemplate")
-        nativeSlider:SetSize(width,24);nativeSlider:SetPoint("CENTER",bar,"CENTER",0,0)
-        nativeSlider:SetMinMaxValues(minV,maxV);nativeSlider:SetValueStep(step)
-        for _,suffix in ipairs({"Low","High","Text"}) do
-            local region=_G[name..suffix]
-            if region then region:Hide() end
-        end
-        nativeSlider:Hide()
-    end
-    local stockBackdrop={
-        bgFile="Interface\\Buttons\\UI-SliderBar-Background",
-        edgeFile="Interface\\Buttons\\UI-SliderBar-Border",
-        tile=true,tileSize=8,edgeSize=8,insets={left=3,right=3,top=7,bottom=7}
-    }
-    local function thumb()
-        local b=UI.Frame("Button",nil,bar)
-        local stock=b:CreateTexture(nil,"OVERLAY")
-        stock:SetAllPoints(b);stock:SetTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
-        local custom=b:CreateTexture(nil,"ARTWORK")
-        custom:SetAllPoints(b)
-        b.stock=stock;b.custom=custom
-        return b
-    end
-    local lower=thumb()
-    local upper=hi and thumb() or nil
+    bar:SetSize(width,28);bar:SetPoint("BOTTOMLEFT",frame,"BOTTOMLEFT",0,0)
+    local s,paint=UI.Widget(frame,"slider",{from=0,to=0})
+    frame.bar,frame.thumbs=bar,{}
     local function clamp(v)
         v=tonumber(v) or minV
-        return math.max(minV,math.min(maxV,math.floor((v-minV)/step+0.5)*step+minV))
+        return math.max(minV,math.min(maxV,math.floor((v-minV)/step+.5)*step+minV))
     end
     lo=clamp(lo);if hi then hi=math.max(lo,clamp(hi)) end
-    local function thumbSize() return UI.IsNative() and 24 or 16 end
-    local function x(v)
-        local n=thumbSize()
-        return (v-minV)/math.max(1,maxV-minV)*math.max(0,width-n)
-    end
-    local settingNative=false
+    local function size() return UI.Skin().thumbSize end
+    local function x(v) return (v-minV)/math.max(1,maxV-minV)*math.max(0,width-size()) end
     local function sync()
-        local n=thumbSize()
-        local function place(b,v)
-            b:SetSize(n,n);b:ClearAllPoints();b:SetPoint("LEFT",bar,"LEFT",x(v),0)
+        local n=size()
+        for i,t in ipairs(frame.thumbs) do
+            t:SetSize(n,n);t:ClearAllPoints();t:SetPoint("LEFT",bar,"LEFT",x(i==1 and lo or hi),0)
         end
-        place(lower,lo);if upper then place(upper,hi) end
-        local a=upper and x(lo)+n/2 or 4
-        local b=upper and x(hi)+n/2 or x(lo)+n/2
-        fill:ClearAllPoints();fill:SetPoint("LEFT",bar,"LEFT",a,0);fill:SetWidth(math.max(1,b-a))
-        value:SetText(upper and (tostring(lo).."-"..tostring(hi)) or tostring(lo))
-        if nativeSlider then
-            settingNative=true;nativeSlider:SetValue(lo);settingNative=false
-        end
+        s.from=hi and x(lo)+n/2 or 0
+        s.to=(hi and x(hi) or x(lo))+n/2
+        value:SetText(hi and (lo.."–"..hi) or tostring(lo))
+        paint()
     end
-    local function paint()
-        if UI.IsNative() then
-            if nativeSlider then nativeSlider:Show();nativeBar:Hide()
-            else nativeBar:SetBackdrop(stockBackdrop);nativeBar:Show() end
-            if track then track:Hide() end
-            fill:Hide()
-        else
-            local p=UI.Pal()
-            nativeBar:Hide();if nativeSlider then nativeSlider:Hide() end
-            track:Show();track:SetHeight(5)
-            track:ClearAllPoints();track:SetPoint("LEFT",bar,"LEFT",0,0);track:SetPoint("RIGHT",bar,"RIGHT",0,0)
-            UI.SetSolid(track,p.bdSubtle)
-            fill:Show();fill:SetHeight(5);UI.SetSolid(fill,p.accent)
-        end
-        for _,b in ipairs(upper and {lower,upper} or {lower}) do
-            if UI.IsNative() and nativeSlider then
-                b:Hide()
-            elseif UI.IsNative() then
-                b:Show()
-                b.stock:Show();if b.custom then b.custom:Hide() end
-            else
-                b:Show()
-                b.stock:Hide();b.custom:SetTexture(UI.MEDIA.."circle");b.custom:Show()
-                local p=UI.Pal().accent;b.custom:SetVertexColor(p[1],p[2],p[3],1)
-            end
-        end
-        sync()
-    end
-    if nativeSlider then
-        nativeSlider:SetScript("OnValueChanged",function(_,v)
-            if settingNative or not UI.IsNative() then return end
-            local nextValue=clamp(v)
-            if lo~=nextValue then lo=nextValue;sync();if onChange then onChange(lo) end end
-        end)
-        frame._kuiNative=nativeSlider
-    end
-    local dragging,dragWhich=false,nil
+    local function notify() if onChange then onChange(lo,hi) end end
+    local dragging
     local function update(which)
         local left=bar:GetLeft()
-        if not left then return end
-        local n=thumbSize()
+        if not left or s.disabled then return end
+        local n=size()
         local cx=GetCursorPosition()/bar:GetEffectiveScale()
-        local pct=math.max(0,math.min(1,(cx-left-n/2)/math.max(1,width-n)))
-        local v=clamp(minV+pct*(maxV-minV))
+        local v=clamp(minV+math.max(0,math.min(1,(cx-left-n/2)/math.max(1,width-n)))*(maxV-minV))
         local a,b=lo,hi
-        if dragging then
-            which=dragWhich
-            if not which and upper then
-                which=v<lo and lower or v>hi and upper or nil
-                dragWhich=which
-            end
-            if not which then return end
+        -- Both thumbs on one value: the drag direction picks which one moves.
+        if dragging=="either" then
+            if v<lo then dragging=1 elseif v>hi then dragging=2 else return end
         end
-        if which==upper and upper then hi=math.max(lo,v)
-        else lo=upper and math.min(v,hi) or v end
-        if lo~=a or hi~=b then
-            sync()
-            if onChange then if upper then onChange(lo,hi) else onChange(lo) end end
-        end
+        which=dragging or which
+        if which==2 then hi=math.max(lo,v) else lo=hi and math.min(v,hi) or v end
+        if lo~=a or hi~=b then sync();notify() end
     end
-    for _,b in ipairs(upper and {lower,upper} or {lower}) do
-        b:SetScript("OnMouseDown",function(self)
-            dragging=true;dragWhich=self
-            if upper and lo==hi then dragWhich=nil end
-            update(self);self:SetScript("OnUpdate",function() update(self) end)
+    local function release(self) dragging=nil;self:SetScript("OnUpdate",nil) end
+    for i=1,hi and 2 or 1 do
+        local t=UI.Frame("Button",nil,bar)
+        t:SetFrameLevel(bar:GetFrameLevel()+3)
+        t:HookScript("OnMouseDown",function(self)
+            if s.disabled then return end
+            dragging=(hi and lo==hi) and "either" or i
+            update(i);self:SetScript("OnUpdate",function() update(i) end)
         end)
-        b:SetScript("OnMouseUp",function(self) dragging=false;dragWhich=nil;self:SetScript("OnUpdate",nil) end)
-        b:HookScript("OnHide",function(self) dragging=false;dragWhich=nil;self:SetScript("OnUpdate",nil) end)
+        t:SetScript("OnMouseUp",release)
+        t:HookScript("OnHide",release)
+        frame.thumbs[i]=t
     end
     bar:EnableMouse(true)
     bar:SetScript("OnMouseDown",function()
         local left=bar:GetLeft()
         if not left then return end
-        local cx=GetCursorPosition()/bar:GetEffectiveScale()-left-thumbSize()/2
-        update(upper and (math.abs(cx-x(lo))<math.abs(cx-x(hi)) and lower or upper) or lower)
+        local cx=GetCursorPosition()/bar:GetEffectiveScale()-left-size()/2
+        update(hi and (math.abs(cx-x(lo))>=math.abs(cx-x(hi))) and 2 or 1)
     end)
-    if upper then
-        frame.SetValues=function(_,a,b) lo=clamp(a);hi=math.max(lo,clamp(b));sync() end
-        frame.GetValues=function() return lo,hi end
-    else
+    -- Mouse wheel moves a single slider by one step.
+    if not hi then
+        bar:EnableMouseWheel(true)
+        bar:SetScript("OnMouseWheel",function(_,delta)
+            if s.disabled then return end
+            local v=clamp(lo+(delta>0 and step or -step))
+            if v~=lo then lo=v;sync();notify() end
+        end)
         frame.SetValue=function(_,v) lo=clamp(v);sync() end
         frame.GetValue=function() return lo end
+    else
+        frame.SetValues=function(_,a,b) lo=clamp(a);hi=math.max(lo,clamp(b));sync() end
+        frame.GetValues=function() return lo,hi end
     end
-    UI.OnTheme(frame,paint)
+    frame.SetEnabled=function(_,v) s.disabled=not v;paint() end
+    UI.OnTheme(frame,sync)
     return frame
 end
 function UI.Slider(parent,width,label,minV,maxV,step,value,onChange)
@@ -1117,181 +1089,678 @@ end
 function UI.RangeSlider(parent,width,label,minV,maxV,lo,hi,onChange)
     return slider(parent,width,label,minV,maxV,1,lo,hi,onChange)
 end
-UI.UI_Check=UI.Check;UI.UI_Slider=UI.Slider;UI.UI_RangeSlider=UI.RangeSlider
 
 end
 
 do
 local UI=KikitaUI
-UI.State.activePopover=nil
+local function T(...) return KikitaLocale.Shared(...) end
+
 function UI.CloseAllMenus()
-    local menu=UI.State.activePopover
-    UI.State.activePopover=nil
-    if menu then menu:Hide() end
-    if CloseDropDownMenus then CloseDropDownMenus() end
+    for _,skin in pairs(UI.Skins) do skin.closeMenus() end
 end
-function UI.ClearAllFocus()
-    local eb=UI.State.activeEditBox
-    UI.State.activeEditBox=nil
-    if eb then eb:ClearFocus() end
+
+-- items: {label, value, func, disabled, danger, separator, title, children}
+-- Opens at the cursor when owner is nil. onPick(item) runs after item.func.
+function UI.Menu(owner,title,items,onPick)
+    UI.CloseAllMenus()
+    UI.Skin().openMenu({
+        anchor=owner,cursor=owner==nil,title=title,items=items,
+        onPick=function(item)
+            if item.func then item.func(item) end
+            if onPick then onPick(item) end
+        end,
+    })
+end
+
+local function find(items,value)
+    for _,item in ipairs(items) do
+        if item.children then
+            local label=find(item.children,value)
+            if label then return label end
+        elseif item.value==value then return item.label end
+    end
 end
 
 function UI.Dropdown(parent,width,value,onSelect,items)
-    local data=items or {}
-    local selected=value
+    local data,selected=items or {},value
     local trigger=UI.Frame("Button",nil,parent)
     trigger:SetSize(width,UI.CtrlH())
-    local native=UI.Frame("Frame",UI.NextName("Dropdown"),trigger,"UIDropDownMenuTemplate")
-    trigger._kuiNative=native
-    UIDropDownMenu_SetWidth(native,math.max(20,width-32))
-    native:SetPoint("CENTER",trigger,"CENTER",0,0)
-    local label=UI.Label(trigger,"",12,nil,"GameFontHighlightSmall")
-    label:SetPoint("LEFT",11,0);label:SetWidth(math.max(20,width-37));label:SetJustifyH("LEFT")
-    local arrow=trigger:CreateTexture(nil,"OVERLAY")
-    arrow:SetSize(12,12);arrow:SetPoint("RIGHT",-10,0)
-    local hover=false
-    local function paint()
-        if UI.IsNative() then
-            UI.BoxVisible(trigger,false);trigger:SetBackdrop(nil)
-            label:Hide();arrow:Hide();native:Show()
-            return
-        end
-        native:Hide();label:Show();arrow:Show()
-        local p=UI.Pal()
-        UI.Surface(trigger,7,p.bgInput,hover and p.accentBd or p.bdStrong)
-        arrow:SetTexture(UI.MEDIA.."chevron_down")
-        arrow:SetVertexColor(p.textMuted[1],p.textMuted[2],p.textMuted[3],1)
+    local s,paint=UI.Widget(trigger,"dropdown")
+    trigger.label=UI.Overlay(trigger,3):CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+    trigger.label.kuiObject="GameFontHighlightSmall"
+    trigger.label:SetPoint("LEFT",trigger,"LEFT",12,0)
+    trigger.label:SetWidth(math.max(20,width-48));trigger.label:SetHeight(16);trigger.label:SetJustifyH("LEFT")
+    local function sync() trigger.label:SetText(find(data,selected) or tostring(selected or T("ui.choose"))) end
+    UI.Interactive(trigger,s,paint)
+    local function pick(item)
+        selected=item.value;sync()
+        if onSelect then onSelect(item.value) end
     end
-    local function find(nodes,key)
-        for _,item in ipairs(nodes) do
-            if item.children then
-                local result=find(item.children,key)
-                if result then return result end
-            elseif item.value==key then return item.label end
-        end
-    end
-    local function sync()
-        local text=find(data,selected) or tostring(selected or T("ui.choose"))
-        label:SetText(text);UIDropDownMenu_SetText(native,text)
-    end
-    local function choose(key)
-        selected=key;sync();UI.CloseAllMenus()
-        if onSelect then onSelect(key) end
-    end
-    UIDropDownMenu_Initialize(native,function(_,level,menuList)
-        for _,item in ipairs((level or 1)==1 and data or menuList or {}) do
-            local info=UIDropDownMenu_CreateInfo()
-            info.text=item.label
-            if item.children then
-                info.hasArrow=true;info.notCheckable=true;info.menuList=item.children
-            else
-                info.checked=item.value==selected
-                local key=item.value
-                info.func=function() choose(key) end
-            end
-            UIDropDownMenu_AddButton(info,level)
-        end
-    end)
-    local root=UI.Frame("Frame",nil,UIParent)
-    root:SetFrameStrata("FULLSCREEN_DIALOG");root:SetClampedToScreen(true);root:Hide()
-    local sub=UI.Frame("Frame",nil,UIParent)
-    sub:SetFrameStrata("FULLSCREEN_DIALOG");sub:SetFrameLevel(root:GetFrameLevel()+5)
-    sub:SetClampedToScreen(true);sub:Hide()
-    local function setup(popup)
-        local scroll=UI.Scroll(popup,200,100)
-        scroll:ClearAllPoints();scroll:SetPoint("TOPLEFT",4,-4);scroll:SetPoint("BOTTOMRIGHT",-4,4)
-        local content=UI.Frame("Frame",nil,scroll.scroll)
-        scroll:SetContent(content)
-        popup.scroll=scroll;popup.content=content;popup.rows={}
-        UI.OnTheme(popup,function()
-            if UI.IsNative() then UI.BoxVisible(popup,false);popup:SetBackdrop(nil)
-            else local p=UI.Pal();UI.Surface(popup,7,p.bgDialog,p.bdStrong) end
-        end)
-    end
-    setup(root);setup(sub)
-    local function render(popup,nodes,w)
-        popup:SetSize(w,math.min(#nodes*26+8,math.max(60,UIParent:GetHeight()-24)))
-        popup.content:SetSize(w-8,#nodes*26)
-        popup.scroll.scroll:SetVerticalScroll(0)
-        for _,r in ipairs(popup.rows) do r:Hide() end
-        for i,item in ipairs(nodes) do
-            local row=popup.rows[i]
-            if not row then
-                row=UI.Frame("Button",nil,popup.content)
-                row.label=UI.Label(row,"",12,nil,"GameFontHighlightSmall")
-                row.label:SetPoint("LEFT",10,0);row.label:SetJustifyH("LEFT")
-                row.arrow=row:CreateTexture(nil,"OVERLAY")
-                row.arrow:SetSize(11,11);row.arrow:SetPoint("RIGHT",-8,0)
-                row:SetScript("OnEnter",function(self)
-                    local p=UI.Pal();UI.Surface(self,5,p.accentSoft,nil)
-                    if popup==root then
-                        if self.item.children then
-                            render(sub,self.item.children,210)
-                            sub:ClearAllPoints()
-                            local right=self:GetRight()
-                            if right and right+sub:GetWidth()+4>(UIParent:GetWidth() or 0) then
-                                sub:SetPoint("TOPRIGHT",self,"TOPLEFT",-4,0)
-                            else sub:SetPoint("TOPLEFT",self,"TOPRIGHT",4,0) end
-                            sub:Show()
-                        else sub:Hide() end
-                    end
-                end)
-                row:SetScript("OnLeave",function(self) UI.BoxVisible(self,false) end)
-                row:SetScript("OnClick",function(self)
-                    if not self.item.children then choose(self.item.value) end
-                end)
-                popup.rows[i]=row
-            end
-            row.item=item
-            row:SetSize(w-8,24);row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-(i-1)*26)
-            row.label:SetWidth(w-42);row.label:SetText(item.label)
-            local p=UI.Pal()
-            local c=item.value==selected and p.gold or p.textMain
-            row.label:SetTextColor(c[1],c[2],c[3],1)
-            UI.BoxVisible(row,false)
-            if item.children then
-                row.arrow:SetTexture(UI.IsNative() and "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up" or UI.MEDIA.."arrow_right")
-                row.arrow:Show()
-            else row.arrow:Hide() end
-            row:Show()
-        end
-        popup.scroll:SyncScroll()
-    end
-    root:SetScript("OnHide",function() sub:Hide();if UI.State.activePopover==root then UI.State.activePopover=nil end end)
-    trigger:SetScript("OnEnter",function() hover=true;paint() end)
-    trigger:SetScript("OnLeave",function() hover=false;paint() end)
     trigger:SetScript("OnClick",function(self)
-        if UI.IsNative() then return end
-        if root:IsShown() then UI.CloseAllMenus();return end
+        local open=UI.State.activePopover and UI.State.popoverOwner==self
         UI.CloseAllMenus()
-        render(root,data,math.max(20,math.min(width,UIParent:GetWidth()-24)))
-        root:ClearAllPoints()
-        local up=UIParent:GetHeight()-(self:GetTop() or 0)
-        local down=self:GetBottom() or 0
-        local flip=down<root:GetHeight()+5 and up>down
-        local right=(self:GetLeft() or 0)+root:GetWidth()>(UIParent:GetWidth() or 0)
-        if flip then
-            if right then root:SetPoint("BOTTOMRIGHT",self,"TOPRIGHT",0,4)
-            else root:SetPoint("BOTTOMLEFT",self,"TOPLEFT",0,4) end
-        else
-            if right then root:SetPoint("TOPRIGHT",self,"BOTTOMRIGHT",0,-4)
-            else root:SetPoint("TOPLEFT",self,"BOTTOMLEFT",0,-4) end
-        end
-        root:Show();UI.State.activePopover=root
+        if open then return end
+        UI.State.popoverOwner=self
+        UI.Skin().openMenu({anchor=self,items=data,selected=selected,width=width,onPick=pick})
     end)
-    trigger:HookScript("OnHide",function() if UI.State.activePopover==root then UI.CloseAllMenus() end end)
+    trigger:HookScript("OnHide",function() if UI.State.popoverOwner==trigger then UI.CloseAllMenus() end end)
     trigger.SetValue=function(_,v) selected=v;sync() end
     trigger.GetValue=function() return selected end
-    trigger.SetItems=function(_,nodes) data=nodes or {};sync();if root:IsShown() then UI.CloseAllMenus() end end
-    UI.OnTheme(trigger,paint);sync()
+    trigger.SetItems=function(_,nodes) data=nodes or {};sync();UI.CloseAllMenus() end
+    sync()
+    UI.OnTheme(trigger,paint)
     return trigger
 end
-UI.UI_Dropdown=UI.Dropdown
 
 end
 
 do
 local UI=KikitaUI
+
+-- The scroll child stays attached to the same ScrollFrame in every theme.
+-- UIPanelScrollFrameTemplate supplies the native arrows, track and thumb.
+function UI.Scroll(parent,width,height,trackWidth)
+    trackWidth=trackWidth or 8
+    local frame=UI.Frame("Frame",nil,parent)
+    frame:SetSize(width or 200,height or 100)
+    local sf=UI.Frame("ScrollFrame",UI.NextName("Scroll"),frame,"UIPanelScrollFrameTemplate")
+    local bar=_G[sf:GetName().."ScrollBar"]
+    local up=_G[sf:GetName().."ScrollBarScrollUpButton"]
+    local down=_G[sf:GetName().."ScrollBarScrollDownButton"]
+    local track=UI.Frame("Frame",nil,frame)
+    track:SetWidth(trackWidth);track:SetPoint("TOPRIGHT",0,-2);track:SetPoint("BOTTOMRIGHT",0,2)
+    local thumb=UI.Frame("Button",nil,track)
+    thumb:SetWidth(trackWidth);thumb:SetHeight(24)
+    frame.scroll,frame.track,frame.thumb=sf,track,thumb
+    local s,paint=UI.Widget(frame,"scroll")
+    local syncing,mode=false,nil
+    local function sync()
+        if syncing then return end
+        syncing=true
+        local max=sf:GetVerticalScrollRange() or 0
+        local cur=math.max(0,math.min(max,sf:GetVerticalScroll() or 0))
+        local overflow=max>1
+        local nextMode=not overflow and "none" or UI.Skin().nativeScrollbar and "native" or "custom"
+        if mode~=nextMode then
+            mode=nextMode
+            sf:ClearAllPoints();sf:SetPoint("TOPLEFT",frame,"TOPLEFT",0,0)
+            sf:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",nextMode=="native" and -24 or nextMode=="custom" and -(trackWidth+4) or 0,0)
+        end
+        sf:EnableMouseWheel(overflow)
+        if cur~=(sf:GetVerticalScroll() or 0) then sf:SetVerticalScroll(cur) end
+        if bar then
+            if nextMode=="native" then
+                bar:Show();bar:SetMinMaxValues(0,max);bar:SetValueStep(14)
+                if bar:GetValue()~=cur then bar:SetValue(cur) end
+                if up then if cur<=.5 then up:Disable() else up:Enable() end end
+                if down then if cur>=max-.5 then down:Disable() else down:Enable() end end
+            else bar:Hide() end
+        end
+        if nextMode=="custom" then
+            track:Show()
+            local h,view=track:GetHeight() or 0,sf:GetHeight() or 0
+            local size=math.max(20,math.min(h,h*view/math.max(1,view+max)))
+            thumb:SetHeight(size);thumb:ClearAllPoints()
+            thumb:SetPoint("TOP",track,"TOP",0,-(h-size)*math.max(0,math.min(1,cur/max)))
+        else track:Hide() end
+        syncing=false
+    end
+    local function to(value) sf:SetVerticalScroll(math.max(0,math.min(sf:GetVerticalScrollRange() or 0,value))) end
+    if bar then bar:SetScript("OnValueChanged",function(_,v) if not syncing then sf:SetVerticalScroll(v or 0) end end) end
+    frame.SetContent=function(_,child) sf:SetScrollChild(child);sf:UpdateScrollChildRect();sync() end
+    frame.SyncScroll=sync
+    frame.ScrollTo=function(_,value) to(value);sync() end
+    sf:SetScript("OnScrollRangeChanged",sync)
+    sf:SetScript("OnVerticalScroll",function() sync();if frame.onScroll then frame.onScroll(sf:GetVerticalScroll()) end end)
+    sf:SetScript("OnMouseWheel",function(_,delta) to((sf:GetVerticalScroll() or 0)-delta*28);sync() end)
+    local function cursor() local _,y=GetCursorPosition();return y/track:GetEffectiveScale() end
+    track:EnableMouse(true)
+    track:SetScript("OnMouseDown",function()
+        local top,h=track:GetTop(),track:GetHeight()-thumb:GetHeight()
+        if not top or h<=0 then return end
+        to((top-cursor()-thumb:GetHeight()/2)/h*(sf:GetVerticalScrollRange() or 0))
+    end)
+    local function release(self) self:SetScript("OnUpdate",nil) end
+    thumb:HookScript("OnMouseDown",function(self)
+        local start,from=cursor(),sf:GetVerticalScroll() or 0
+        self:SetScript("OnUpdate",function()
+            local h=track:GetHeight()-thumb:GetHeight()
+            if h>0 then to(from+(start-cursor())/h*(sf:GetVerticalScrollRange() or 0)) end
+        end)
+    end)
+    thumb:SetScript("OnMouseUp",release)
+    thumb:HookScript("OnHide",release)
+    thumb:HookScript("OnEnter",function() s.hover=true;paint() end)
+    thumb:HookScript("OnLeave",function() s.hover=false;paint() end)
+    UI.OnTheme(frame,function() paint();sync() end)
+    return frame
+end
+
+end
+
+do
+local UI=KikitaUI
+local ROW=28
+
+-- A scrolling body with only as many row frames as fit: any number of items, bounded frames.
+local function virtualRows(parent,width,height,create,update)
+    local scroll=UI.Scroll(parent,width,height)
+    local content=UI.Frame("Frame",nil,scroll.scroll)
+    content:SetSize(width-26,1)
+    scroll:SetContent(content)
+    local rows,data={},{}
+    local visible=math.ceil(height/ROW)+1
+    local function render()
+        local offset=math.max(0,scroll.scroll:GetVerticalScroll() or 0)
+        local first=math.floor(offset/ROW)
+        for i=1,visible do
+            local index=first+i
+            local item=data[index]
+            local row=rows[i]
+            if item then
+                if not row then row=create(content,width-26);rows[i]=row end
+                row:ClearAllPoints();row:SetPoint("TOPLEFT",content,"TOPLEFT",0,-(index-1)*ROW)
+                update(row,item,index)
+                row:Show()
+            elseif row then row:Hide() end
+        end
+    end
+    scroll.onScroll=render
+    scroll.SetData=function(_,items)
+        data=items
+        content:SetSize(width-26,math.max(1,#data*ROW))
+        scroll.scroll:UpdateScrollChildRect()
+        scroll:ScrollTo(scroll.scroll:GetVerticalScroll() or 0)
+        render()
+    end
+    scroll.Render=render
+    scroll.rows=rows
+    return scroll
+end
+
+-- A row is a button that reports click, double click and right click.
+local function newRow(content,width,events)
+    local row=UI.Frame("Button",nil,content)
+    row:SetSize(width,ROW-1)
+    row:RegisterForClicks("LeftButtonUp","RightButtonUp")
+    local s,paint=UI.Widget(row,"row")
+    row.paint=paint
+    row.label=UI.Overlay(row,2):CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+    row.label.kuiObject="GameFontHighlightSmall"
+    UI.Interactive(row,s,paint)
+    UI.OnTheme(row,function()
+        paint()
+        if row.cells then for i=2,#row.cells do UI.Text(row.cells[i]) end end
+    end)
+    row:SetScript("OnClick",function(self,mouse) UI.CloseAllMenus();events(self,mouse=="RightButton" and "menu" or "select") end)
+    row:SetScript("OnDoubleClick",function(self) events(self,"open") end)
+    return row
+end
+
+-- items: {value,label,hint,disabled}. opts: onMenu(item,row), onOpen(item).
+function UI.List(parent,width,height,items,onSelect,opts)
+    opts=opts or {}
+    local selected,data=opts.value,items or {}
+    local list
+    local function event(row,what)
+        local item=row.item
+        if item.disabled then return end
+        selected=item.value;list:Render()
+        if what=="select" and onSelect then onSelect(item.value,item)
+        elseif what=="menu" and opts.onMenu then opts.onMenu(item,row)
+        elseif what=="open" and opts.onOpen then opts.onOpen(item) end
+    end
+    list=virtualRows(parent,width,height,function(content,w)
+        local row=newRow(content,w,event)
+        row.label:SetPoint("LEFT",row,"LEFT",9,0);row.label:SetJustifyH("LEFT");row.label:SetHeight(14)
+        row.hint=UI.Overlay(row,2):CreateFontString(nil,"OVERLAY","GameFontDisableSmall")
+        row.hint.kuiObject="GameFontDisableSmall"
+        row.hint:SetPoint("RIGHT",row,"RIGHT",-9,0)
+        return row
+    end,function(row,item)
+        row.item=item
+        row.hint:SetText(item.hint or "")
+        row.label:SetText(item.label or "")
+        row.label:SetWidth(math.max(20,row:GetWidth()-26-row.hint:GetStringWidth()))
+        row.kui.selected=item.value==selected
+        row.kui.disabled=item.disabled and true or false
+        row.paint()
+    end)
+    list.SetItems=function(_,nodes) data=nodes or {};list:SetData(data) end
+    list.SetValue=function(_,v) selected=v;list:Render() end
+    list.GetValue=function() return selected end
+    list:SetData(data)
+    return list
+end
+
+-- columns: {key,title,width,align,color=function(row) return {r,g,b} end}. rows: {{id,<key>=value}}. Clicking a header sorts.
+function UI.Table(parent,width,height,columns,rows,onSelect,opts)
+    opts=opts or {}
+    local frame=UI.Frame("Frame",nil,parent)
+    frame:SetSize(width,height)
+    local source=rows or {}
+    local sortKey,ascending,selected=opts.sortKey,opts.ascending~=false,nil
+    local headers,body={},nil
+    local fixed,flexible=0,0
+    for _,c in ipairs(columns) do if c.width then fixed=fixed+c.width else flexible=flexible+1 end end
+    local widths={}
+    for i,c in ipairs(columns) do widths[i]=c.width or math.max(40,math.floor((width-26-fixed)/math.max(1,flexible))) end
+    local function sorted()
+        local out={}
+        for i,row in ipairs(source) do out[i]=row end
+        if sortKey then
+            table.sort(out,function(a,b)
+                local x,y=a[sortKey],b[sortKey]
+                if x==y then return tostring(a.id)<tostring(b.id) end
+                if type(x)~=type(y) then x,y=tostring(x),tostring(y) end
+                if ascending then return x<y end
+                return y<x
+            end)
+        end
+        return out
+    end
+    local function refresh()
+        for i,h in ipairs(headers) do
+            h.kui.sorted=columns[i].key==sortKey
+            h.kui.ascending=ascending
+            h.Refresh()
+        end
+        body:SetData(sorted())
+    end
+    local x=0
+    for i,column in ipairs(columns) do
+        local h=UI.Frame("Button",nil,frame)
+        h:SetSize(widths[i],ROW);h:SetPoint("TOPLEFT",frame,"TOPLEFT",x,0)
+        h.title=column.title
+        local s,paint=UI.Widget(h,"header")
+        h.label=UI.Overlay(h,2):CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+        h.label.kuiObject="GameFontHighlightSmall"
+        h.label:SetPoint("LEFT",h,"LEFT",8,0);h.label:SetWidth(widths[i]-22);h.label:SetHeight(14);h.label:SetJustifyH("LEFT")
+        h.label:SetText(column.title)
+        h.sort=UI.Frame("Frame",nil,h);h.sort:SetSize(10,10);h.sort:SetPoint("RIGHT",h,"RIGHT",-6,0)
+        UI.Interactive(h,s,paint)
+        h:SetScript("OnClick",function()
+            if sortKey==column.key then ascending=not ascending else sortKey,ascending=column.key,true end
+            refresh()
+        end)
+        UI.OnTheme(h,paint)
+        headers[i]=h
+        x=x+widths[i]
+    end
+    -- Data colors (a class, a quality) survive repaints and theme changes.
+    local function tint(row)
+        for i,column in ipairs(columns) do
+            local c=column.color and row.item and column.color(row.item)
+            if c then row.cells[i]:SetTextColor(c[1],c[2],c[3],1) end
+        end
+    end
+    local function event(row,what)
+        selected=row.item.id;body:Render()
+        if what=="select" and onSelect then onSelect(row.item)
+        elseif what=="menu" and opts.onMenu then opts.onMenu(row.item,row)
+        elseif what=="open" and opts.onOpen then opts.onOpen(row.item) end
+    end
+    body=virtualRows(frame,width,height-ROW,function(content,w)
+        local row=newRow(content,w,event)
+        row.cells={row.label}
+        local offset=0
+        for i,column in ipairs(columns) do
+            local cell=row.cells[i]
+            if not cell then
+                cell=row.label:GetParent():CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+                cell.kuiObject="GameFontHighlightSmall"
+                row.cells[i]=cell
+            end
+            cell:SetPoint("LEFT",row,"LEFT",offset+8,0);cell:SetWidth(widths[i]-12);cell:SetHeight(14)
+            cell:SetJustifyH(column.align or "LEFT")
+            offset=offset+widths[i]
+        end
+        for _,event in ipairs({"OnEnter","OnLeave","OnMouseDown","OnMouseUp"}) do row:HookScript(event,tint) end
+        UI.OnTheme(row,function() tint(row) end)
+        return row
+    end,function(row,item)
+        row.item=item
+        for i,column in ipairs(columns) do row.cells[i]:SetText(tostring(item[column.key] or "")) end
+        row.kui.selected=item.id==selected
+        row.paint()
+        for i=2,#columns do UI.Text(row.cells[i],nil,row.label.kuiSize) end
+        tint(row)
+    end)
+    body:SetPoint("TOPLEFT",frame,"TOPLEFT",0,-ROW)
+    frame.body,frame.headers=body,headers
+    frame.SetRows=function(_,nodes) source=nodes or {};refresh() end
+    frame.GetSelected=function() return selected end
+    frame.SetSort=function(_,key,asc) sortKey,ascending=key,asc~=false;refresh() end
+    refresh()
+    return frame
+end
+
+-- A bag sized item button. It only shows an item and reports clicks.
+function UI.ItemSlot(parent,onClick,onMenu)
+    local b=UI.Frame("Button",nil,parent)
+    b:SetSize(37,37)
+    b:RegisterForClicks("LeftButtonUp","RightButtonUp")
+    local s,paint=UI.Widget(b,"itemslot",{empty=true})
+    local over=UI.Overlay(b,2)
+    local icon=over:CreateTexture(nil,"ARTWORK")
+    icon:SetPoint("TOPLEFT",b,"TOPLEFT",3,-3);icon:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-3,3)
+    local count=over:CreateFontString(nil,"OVERLAY","NumberFontNormalSmall")
+    count:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-3,3)
+    b.icon,b.count=icon,count
+    UI.Interactive(b,s,paint)
+    -- item: {texture,count,quality,link,locked,error} or nil for an empty slot
+    b.SetItem=function(_,item)
+        b.item=item
+        s.empty=not item
+        s.quality=item and item.quality
+        s.locked=item and item.locked
+        s.error=item and item.error
+        if item and item.texture then icon:SetTexture(item.texture);icon:Show() else icon:Hide() end
+        count:SetText(item and item.count and item.count>1 and tostring(item.count) or "")
+        paint()
+    end
+    b.SetSelected=function(_,v) s.selected=v and true or false;paint() end
+    b:HookScript("OnEnter",function(self)
+        local item=self.item
+        if item and item.link then
+            GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+            GameTooltip:SetHyperlink(item.link)
+            GameTooltip:Show()
+        end
+    end)
+    b:HookScript("OnLeave",function() GameTooltip:Hide() end)
+    b:SetScript("OnClick",function(self,mouse)
+        UI.CloseAllMenus()
+        if mouse=="RightButton" then if onMenu then onMenu(self.item,self) end
+        elseif onClick then onClick(self.item,self) end
+    end)
+    b:SetItem(nil)
+    UI.OnTheme(b,paint)
+    return b
+end
+
+end
+
+do
+local UI=KikitaUI
+
+local function labelled(parent,role,text,variant)
+    local f=UI.Frame("Frame",nil,parent)
+    local s,paint=UI.Widget(f,role,{variant=variant})
+    f.label=UI.Overlay(f,2):CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+    f.label.kuiObject="GameFontHighlightSmall"
+    f.label:SetText(text or "")
+    return f,s,paint
+end
+
+function UI.Pill(parent,text,variant)
+    local f,s,paint=labelled(parent,"pill",text,variant)
+    f.label:SetPoint("CENTER",f,"CENTER",0,0)
+    local function fit() f:SetSize(math.max(24,math.ceil(f.label:GetStringWidth())+20),24) end
+    f.Set=function(_,t,v) f.label:SetText(t or "");s.variant=v or s.variant;fit();paint() end
+    UI.OnTheme(f,function() paint();fit() end)
+    return f
+end
+
+-- A message block that grows with its wrapped text.
+function UI.Alert(parent,width,text,variant,opts)
+    local f,s,paint=labelled(parent,"alert",text,variant)
+    f.label:SetJustifyH("LEFT")
+    opts=opts or {}
+    if opts.title then
+        f.title=UI.Overlay(f,2):CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+        f.title.kuiObject="GameFontNormalSmall"
+        f.title:SetJustifyH("LEFT");f.title:SetText(opts.title)
+    end
+    if opts.action then
+        f.action=UI.Button(f,{label=opts.action.label,size="sm",width=90,onClick=opts.action.onClick})
+        f.action:SetPoint("RIGHT",f,"RIGHT",-8,0)
+    end
+    local function fit()
+        f:SetSize(width,math.max(opts.action and 44 or 36,(f.label:GetStringHeight() or 12)+(f.title and 42 or 24)))
+    end
+    f.Set=function(_,t,v) f.label:SetText(t or "");s.variant=v or s.variant;paint();fit() end
+    f:SetSize(width,36)
+    UI.OnTheme(f,function() paint();fit() end)
+    return f
+end
+
+function UI.WithBadge(target,count,variant)
+    local f,_,paint=labelled(target,"badge","",variant)
+    f:SetSize(18,18);f:SetPoint("TOPRIGHT",target,"TOPRIGHT",6,6)
+    f:SetFrameLevel(target:GetFrameLevel()+5)
+    f.inline=target.kui and target.kui.style=="nav" -- sidebar counters have no ring
+    f.label:SetPoint("CENTER",f,"CENTER",0,0)
+    f.SetCount=function(self,n)
+        self.label:SetText(tostring(n or 0))
+        if n and n>0 then self:Show() else self:Hide() end
+    end
+    f:SetCount(count)
+    UI.OnTheme(f,paint)
+    return f
+end
+
+-- value is 0..1.
+function UI.Progress(parent,width,value,text,variant)
+    local f,s,paint=labelled(parent,"progress",text,variant)
+    f:SetSize(width,18)
+    f.label:SetPoint("CENTER",f,"CENTER",0,0)
+    local travel=0
+    local function move(_,elapsed)
+        travel=(travel+elapsed/1.2)%1
+        s.start=travel*1.4-.4
+        paint()
+    end
+    local function clamp(v) return math.max(0,math.min(1,tonumber(v) or 0)) end
+    s.value=clamp(value)
+    f.SetValue=function(_,v,t,kind)
+        if v==nil then
+            s.unknown,s.start=true,0
+            f:SetScript("OnUpdate",move)
+        else
+            s.unknown,s.start=false,nil
+            f:SetScript("OnUpdate",nil)
+        end
+        s.value=clamp(v)
+        if t then f.label:SetText(t) end
+        s.variant=kind or s.variant
+        paint()
+    end
+    f.GetValue=function() return s.value end
+    UI.OnTheme(f,paint)
+    return f
+end
+
+-- Shown while something runs. It turns only when the client has rotation animations.
+function UI.Spinner(parent,size)
+    local f=UI.Frame("Frame",nil,parent)
+    f:SetSize(size or 18,size or 18)
+    local _,paint=UI.Widget(f,"spinner")
+    UI.OnTheme(f,paint)
+    local spin=f:CreateAnimationGroup()
+    local turn=spin:CreateAnimation("Rotation")
+    turn:SetDegrees(-360);turn:SetDuration(.8)
+    spin:SetLooping("REPEAT")
+    f.spin=spin
+    f:HookScript("OnShow",function() spin:Play() end)
+    f:HookScript("OnHide",function() spin:Stop() end)
+    spin:Play()
+    return f
+end
+
+-- Transient messages stack in the corner, three at most; the oldest is reused.
+local toasts,turn={},0
+local function toastFrame()
+    for _,t in ipairs(toasts) do if not t:IsShown() then return t end end
+    if #toasts>=3 then
+        turn=turn%3+1
+        return toasts[turn]
+    end
+    local t,s,paint=labelled(UIParent,"toast","","ok")
+    t:SetFrameStrata("FULLSCREEN_DIALOG")
+    t:SetSize(320,40)
+    UI.Scaled(t)
+    t.label:SetJustifyH("LEFT")
+    t.close=UI._newButton(t,{style="dismiss",width=20,height=20,onClick=function() t:Hide() end})
+    t.close:SetPoint("TOPRIGHT",t,"TOPRIGHT",-11,-10)
+    t.paint,t.state=paint,s
+    t:Hide()
+    t:HookScript("OnHide",function(self) self:SetScript("OnUpdate",nil);UI.LayoutToasts() end)
+    UI.OnTheme(t,function() paint() end)
+    toasts[#toasts+1]=t
+    return t
+end
+function UI.LayoutToasts()
+    local y
+    for _,t in ipairs(toasts) do
+        if t:IsShown() then
+            y=y or 190/UI.PixelScale() -- above the action bars at any scale
+            t:ClearAllPoints();t:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",-12,y)
+            y=y+t:GetHeight()+8
+        end
+    end
+end
+function UI.Toast(text,variant,seconds)
+    local t=toastFrame()
+    t.label:SetText(text or "")
+    t.state.variant=variant or "ok"
+    t.paint()
+    t:SetHeight(math.max(40,(t.label:GetStringHeight() or 13)+27))
+    local left=seconds or 4.5
+    t:SetScript("OnUpdate",function(self,elapsed)
+        left=left-elapsed
+        if left<=0 then self:Hide() elseif left<.2 then self:SetAlpha(left/.2) end
+    end)
+    t:Show()
+    t:SetAlpha(1)
+    UI.LayoutToasts()
+    local appear=UI.Skin().appear;if appear then appear(t,6) end
+    return t
+end
+
+function UI.Empty(parent,width,title,text,actionLabel,onAction,icon)
+    local f=UI.Frame("Frame",nil,parent)
+    local top=32
+    if icon and UI.hasMedia then
+        f.icon=f:CreateTexture(nil,"ARTWORK")
+        f.icon:SetTexture(UI.MEDIA..icon);f.icon:SetSize(40,40);f.icon:SetPoint("TOP",f,"TOP",0,-32)
+        UI.OnTheme(f.icon,function(t) local c=UI.Pal().textMuted;t:SetVertexColor(c[1],c[2],c[3],1) end)
+        top=80
+    end
+    local head=UI.Label(f,title,16,"textMain","GameFontNormal")
+    head:SetPoint("TOP",f,"TOP",0,-top);head:SetWidth(width-32)
+    local body=UI.Label(f,text,13,"textMuted","GameFontHighlightSmall")
+    body:SetPoint("TOP",head,"BOTTOM",0,-8);body:SetWidth(math.min(360,width-32))
+    local function fit()
+        f:SetSize(width,top+32+(head:GetStringHeight() or 16)+8+(body:GetStringHeight() or 13)+(f.action and 50 or 0))
+    end
+    if actionLabel then
+        f.action=UI.Button(f,{label=actionLabel,variant="primary",width=math.min(width-32,180),onClick=onAction})
+        f.action:SetPoint("TOP",body,"BOTTOM",0,-16)
+    end
+    f.Set=function(_,a,b) head:SetText(a or "");body:SetText(b or "");fit() end
+    fit()
+    return f
+end
+
+-- Which tooltip is drawn is the skin's choice.
+function UI.Tooltip(target,title,text)
+    target:HookScript("OnEnter",function(self) UI.Skin().showTooltip(self,title,text) end)
+    local function hide() for _,skin in pairs(UI.Skins) do skin.hideTooltip() end end
+    target:HookScript("OnLeave",hide)
+    target:HookScript("OnMouseDown",hide)
+    target:HookScript("OnHide",hide)
+end
+
+-- Confirmation, for deletion and passwords only.
+-- spec: {title,text,acceptLabel,onAccept,onCancel}
+local dialog
+function UI.Confirm(spec)
+    spec.acceptLabel=spec.acceptLabel or ACCEPT
+    UI.CloseAllMenus()
+    local skin=UI.Skin()
+    if skin.confirm then skin.confirm(spec);return end
+    if not dialog then
+        local f=UI.Dialog(nil,"",340,170)
+        f.text=UI.Label(f,"",12,nil,"GameFontHighlightSmall")
+        f.text:SetPoint("TOPLEFT",f,"TOPLEFT",16,-67);f.text:SetWidth(308);f.text:SetJustifyH("LEFT")
+        f.cancel=UI.Button(f,{label=CANCEL,width=100,onClick=function() f:Hide() end})
+        f.accept=UI.Button(f,{label="",width=120,variant="danger",onClick=function()
+            local s=f.spec;f.spec=nil;f:Hide()
+            if s and s.onAccept then s.onAccept() end
+        end})
+        f.accept:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-16,16)
+        f.cancel:SetPoint("RIGHT",f.accept,"LEFT",-8,0)
+        -- Closing by button, cross or Escape cancels exactly once.
+        f:HookScript("OnHide",function()
+            local s=f.spec;f.spec=nil
+            if s and s.onCancel then s.onCancel() end
+        end)
+        dialog=f
+    end
+    local f=dialog
+    if f:IsShown() then f:Hide() end
+    f.spec=spec
+    f:SetTitle(spec.title or "")
+    f.text:SetText(spec.text or "")
+    f.accept:SetText(spec.acceptLabel)
+    f:SetHeight(math.max(150,67+(f.text:GetStringHeight() or 14)+64))
+    f:Show()
+end
+
+-- A button on the minimap edge. One per id; the caller stores the angle and shows it.
+-- opts: {icon,title,text,angle,onClick(mouse),onMove(angle)}
+local minimap={}
+function UI.MinimapButton(id,opts)
+    if minimap[id] then return minimap[id] end
+    local b=UI.Frame("Button","KikitaMinimap_"..id,Minimap)
+    b:SetSize(32,32);b:SetFrameStrata("MEDIUM")
+    b:RegisterForClicks("LeftButtonUp","RightButtonUp")
+    b:RegisterForDrag("LeftButton")
+    local s,paint=UI.Widget(b,"minimap")
+    b.icon=UI.Overlay(b,1):CreateTexture(nil,"ARTWORK")
+    b.icon:SetTexture(opts.icon or (UI.hasMedia and UI.MEDIA.."Kikita-logo") or "Interface\\Icons\\INV_Misc_Gear_01")
+    local angle=opts.angle or 220
+    local function place()
+        local rad=math.rad(angle)
+        local r=(Minimap:GetWidth() or 140)/2+5
+        b:ClearAllPoints();b:SetPoint("CENTER",Minimap,"CENTER",math.cos(rad)*r,math.sin(rad)*r)
+    end
+    UI.Interactive(b,s,paint)
+    b:SetScript("OnClick",function(_,mouse) UI.CloseAllMenus();if opts.onClick then opts.onClick(mouse) end end)
+    local function stop(self)
+        if not self.dragging then return end
+        self.dragging=false;self:SetScript("OnUpdate",nil)
+        if opts.onMove then opts.onMove(angle) end
+    end
+    b:SetScript("OnDragStart",function(self)
+        self.dragging=true
+        self:SetScript("OnUpdate",function()
+            local x,y=GetCursorPosition()
+            local scale=Minimap:GetEffectiveScale()
+            local mx,my=Minimap:GetCenter()
+            angle=math.deg(math.atan2(y/scale-my,x/scale-mx))%360
+            place()
+        end)
+    end)
+    b:SetScript("OnDragStop",stop)
+    b:HookScript("OnHide",stop)
+    if opts.title then UI.Tooltip(b,opts.title,opts.text) end
+    b.SetAngle=function(_,a) angle=a or angle;place() end
+    b.GetAngle=function() return angle end
+    b.SetError=function(_,v) s.error=v and true or false;paint() end
+    place()
+    UI.OnTheme(b,paint)
+    minimap[id]=b
+    return b
+end
+
+end
+
+do
+local UI=KikitaUI
+local function T(...) return KikitaLocale.Shared(...) end
 
 -- Dialogs share one Escape entry so only the front window is dismissed.
 local dialogs=UI._dialogs or {}
@@ -1306,25 +1775,26 @@ local function removeDialog(f)
     for i=#dialogs,1,-1 do if dialogs[i]==f then table.remove(dialogs,i) end end
 end
 local function setDialogLevel(dialog,level)
-    local children={}
+    local frames={}
     local function collect(frame)
-        children[#children+1]={frame,frame:GetFrameLevel()}
+        frames[#frames+1]={frame,frame:GetFrameLevel()}
         for _,child in ipairs({frame:GetChildren()}) do collect(child) end
     end
     collect(dialog)
-    local delta=level-children[1][2]
-    for _,item in ipairs(children) do item[1]:SetFrameLevel(math.max(0,item[2]+delta)) end
+    local delta=level-frames[1][2]
+    for _,item in ipairs(frames) do item[1]:SetFrameLevel(math.max(0,item[2]+delta)) end
 end
 function UI.FocusDialog(f)
-    if not f or not f:IsShown() then return end
-    if dialogs[#dialogs]==f then return end
+    if not f or not f:IsShown() or dialogs[#dialogs]==f then return end
     removeDialog(f);dialogs[#dialogs+1]=f
     for i,d in ipairs(dialogs) do setDialogLevel(d,20+(i-1)*40) end
     updateEscape()
 end
 local function ensureEscape()
     if escape then return end
-    escape=UI.Frame("Frame","KikitaWoWEscapeFrame",UIParent)
+    local name="KikitaWoWEscapeFrame"
+    if _G[name] then name=UI.NextName("Escape") end
+    escape=UI.Frame("Frame",name,UIParent)
     UI._escape=escape
     escape:Hide()
     escape:SetScript("OnHide",function()
@@ -1334,8 +1804,9 @@ local function ensureEscape()
         elseif dialogs[#dialogs] then dialogs[#dialogs]:Hide() end
         updateEscape()
     end)
-    table.insert(UISpecialFrames,"KikitaWoWEscapeFrame")
+    table.insert(UISpecialFrames,name)
 end
+
 function UI.Dialog(name,title,width,height,subtitle)
     ensureEscape()
     local f=UI.Frame("Frame",name,UIParent)
@@ -1349,37 +1820,38 @@ function UI.Dialog(name,title,width,height,subtitle)
     f:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
     f:HookScript("OnMouseDown",function(self) UI.FocusDialog(self) end)
     f:HookScript("OnShow",function(self) UI.FocusDialog(self) end)
-    f:HookScript("OnHide",function(self)
-        removeDialog(self);UI.CloseAllMenus();updateEscape()
-    end)
+    f:HookScript("OnHide",function(self) removeDialog(self);UI.CloseAllMenus();updateEscape() end)
     local heading=UI.Label(f,title,16,nil,"GameFontNormalLarge")
-    heading:SetPoint("TOPLEFT",16,-16)
+    heading:SetPoint("LEFT",f,"TOPLEFT",17,-27)
     local sub=UI.Label(f,subtitle or "",12,"textMuted","GameFontHighlightSmall")
-    sub:SetPoint("TOPLEFT",16,-38)
-    local line=f:CreateTexture(nil,"ARTWORK")
-    line:SetHeight(1)
+    sub:SetPoint("LEFT",f,"TOPLEFT",17,-47)
+    local line=UI.Divider(f)
     local function layoutHeader()
-        local y=sub:GetText() and sub:GetText()~="" and -59 or -49
+        local y=sub:GetText() and sub:GetText()~="" and -66 or -55
         line:ClearAllPoints()
         line:SetPoint("TOPLEFT",16,y);line:SetPoint("TOPRIGHT",-16,y)
     end
     f.SetSubtitle=function(_,s) sub:SetText(s or "");layoutHeader() end
     f.SetTitle=function(_,s) heading:SetText(s or "") end
     local close=UI.CloseButton(f,function() f:Hide() end)
-    close:SetPoint("TOPRIGHT",-16,-14)
-    UI.OnTheme(f,function()
-        local p=UI.Pal()
-        if UI.IsNative() then
-            UI.BoxVisible(f,false)
-            UI.NativeSurface(f,true)
-        else
-            f:SetBackdrop(nil);UI.DrawRoundedBox(f,10,p.bgDialog,p.bdStrong);UI.BoxVisible(f,true)
-        end
-        UI.DividerPaint(line)
-    end)
+    close:SetPoint("TOPRIGHT",-17,-17)
+    f.close=close
+    local _,paint=UI.Widget(f,"dialog")
+    UI.OnTheme(f,paint)
     layoutHeader()
+    UI.Scaled(f,true)
+    f:HookScript("OnShow",UI.ApplyScale)
+    f:HookScript("OnShow",function() local appear=UI.Skin().appear;if appear then appear(f,6) end end)
     f:Hide()
     return f
+end
+
+if not UI._scaleEvents then
+    local events=UI.Frame("Frame")
+    UI._scaleEvents=events
+    events:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    events:RegisterEvent("UI_SCALE_CHANGED")
+    events:SetScript("OnEvent",function() UI.RefreshScale() end)
 end
 
 function UI.CaptureDialog(f)
@@ -1401,32 +1873,30 @@ end
 local views=UI._views or {}
 UI._views=views
 if not UI._sessionEvents then
-local events=UI.Frame("Frame")
-UI._sessionEvents=events
-events:RegisterEvent("PLAYER_ENTERING_WORLD")
-events:RegisterEvent("PLAYER_LOGOUT")
-events:SetScript("OnEvent",function(_,event)
-    if event=="PLAYER_LOGOUT" and UI._reloading then return end
-    local stores={}
-    local pending={}
-    for _,view in pairs(views) do
-        local store=view.store()
-        if type(store)=="table" then
-            if stores[store]==nil then
-                stores[store]=store.__kikitaView or false
-                store.__kikitaView=nil
-            end
-            local saved=stores[store]
-            if event=="PLAYER_ENTERING_WORLD" then
-                if type(saved)=="table" and saved.version==1 and saved.states and saved.states[view.id] then
+    local events=UI.Frame("Frame")
+    UI._sessionEvents=events
+    events:RegisterEvent("PLAYER_ENTERING_WORLD")
+    events:RegisterEvent("PLAYER_LOGOUT")
+    events:SetScript("OnEvent",function(_,event)
+        if event=="PLAYER_LOGOUT" and UI._reloading then return end
+        local stores,pending={},{}
+        for _,view in pairs(views) do
+            local store=view.store()
+            if type(store)=="table" then
+                if stores[store]==nil then
+                    stores[store]=store.__kikitaView or false
+                    store.__kikitaView=nil
+                end
+                local saved=stores[store]
+                if event=="PLAYER_ENTERING_WORLD" and type(saved)=="table" and saved.version==1
+                    and saved.states and saved.states[view.id] then
                     pending[#pending+1]={view=view,state=saved.states[view.id]}
                 end
             end
         end
-    end
-    table.sort(pending,function(a,b) return (a.state.order or 0)<(b.state.order or 0) end)
-    for _,item in ipairs(pending) do item.view.restore(item.state) end
-end)
+        table.sort(pending,function(a,b) return (a.state.order or 0)<(b.state.order or 0) end)
+        for _,item in ipairs(pending) do item.view.restore(item.state) end
+    end)
 end
 function UI.RegisterView(id,getStore,capture,restore)
     views[id]={id=id,store=getStore,capture=capture,restore=restore}
@@ -1450,64 +1920,9 @@ function UI.Reload()
     return true
 end
 
-function UI.Keybind(parent, value, onChange, width)
-    local current=value or ""
-    local button,capture
-    local function stop()
-        button:EnableKeyboard(false)
-        button:UnregisterEvent("PLAYER_REGEN_DISABLED")
-        button:SetScript("OnKeyDown",nil)
-        button:SetText(T("ui.key",tostring(current)))
-        if capture then capture:Hide() end
-        if UI.cancelCapture==stop then UI.cancelCapture=nil end
-    end
-    local function captured(key)
-        if key=="ESCAPE" then stop();return end
-        if key=="LSHIFT" or key=="RSHIFT" or key=="LCTRL" or key=="RCTRL" or key=="LALT" or key=="RALT" or key=="SHIFT" or key=="CTRL" or key=="ALT" or key=="UNKNOWN" then return end
-        if key=="ENTER" or key=="NUMPADENTER" or key=="PRINTSCREEN" then return end
-        local prefix=(IsAltKeyDown() and "ALT-" or "")..(IsControlKeyDown() and "CTRL-" or "")..(IsShiftKeyDown() and "SHIFT-" or "")
-        current=prefix..key
-        stop()
-        if onChange then onChange(current) end
-    end
-    button=UI.Button(parent,{label=T("ui.key",tostring(current)),width=width or 240,onClick=function()
-        if InCombatLockdown() then return end
-        if UI.cancelCapture then UI.cancelCapture() end
-        UI.cancelCapture=stop
-        button:SetText(T("ui.pressKey"))
-        button:EnableKeyboard(true)
-        button:RegisterEvent("PLAYER_REGEN_DISABLED")
-        button:SetScript("OnKeyDown",function(_,key) captured(key) end)
-        capture:Show()
-    end})
-    capture=UI.Frame("Button",nil,button)
-    capture:SetAllPoints(UIParent)
-    capture:SetFrameStrata("FULLSCREEN_DIALOG")
-    capture:SetFrameLevel(button:GetFrameLevel()+30)
-    capture:RegisterForClicks("AnyUp")
-    capture:SetScript("OnClick",function(_,mouse)
-        captured(({MiddleButton="BUTTON3",Button4="BUTTON4",Button5="BUTTON5"})[mouse] or "ESCAPE")
-    end)
-    capture:Hide()
-    button.capture=capture
-    button.SetValue=function(_,key) current=key or "";stop() end
-    button.GetValue=function() return current end
-    button.CancelCapture=stop
-    button:SetScript("OnEvent",stop)
-    button:HookScript("OnHide",stop)
-    button:EnableKeyboard(false)
-    return button
-end
-function UI.Tooltip(target,title,text)
-    target:HookScript("OnEnter",function(self)
-        local anchor=((self:GetRight() or 0)+220>UIParent:GetWidth()) and "ANCHOR_LEFT" or "ANCHOR_RIGHT"
-        GameTooltip:SetOwner(self,anchor)
-        GameTooltip:SetText(title,1,0.82,0)
-        if text then GameTooltip:AddLine(text,1,1,1,true) end
-        GameTooltip:Show()
-    end)
-    target:HookScript("OnLeave",function() GameTooltip:Hide() end)
-    target:HookScript("OnHide",function() GameTooltip:Hide() end)
+-- Older names of the same components, kept for addons written against them.
+for _,name in ipairs({"Button","CloseButton","Segmented","Pill","Alert","WithBadge","Dropdown","Input","TextArea","Check","Slider","RangeSlider"}) do
+    UI["UI_"..name]=UI[name]
 end
 
 end

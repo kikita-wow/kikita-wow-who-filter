@@ -1,10 +1,10 @@
 ## Interface: 30300
 ## OptionalDeps: KikitaWoWUI
 ## Title: Kikita WoW Who Filter
-## Notes: Who list filters and guild invitations. Settings: /kiuf
-## Notes-ruRU: Фильтры списка игроков и приглашение в гильдию. Настройки: /kiuf
+## Notes: Finds every player online, with filters and guild invitations. Open: /kiuf
+## Notes-ruRU: Все игроки онлайн, фильтры и приглашение в гильдию. Открыть: /kiuf
 ## Author: Kikita13
-## Version: 0.3.1
+## Version: 1.0.0
 ## X-Kikita-ID: who-filter
 ## X-Kikita-Settings-Version: 1
 ## SavedVariables: KikitaWoWUsersFilterDB
@@ -18,7 +18,10 @@ Lib\SettingsIO.lua
 Lib\TransferUI.lua
 Locales\enUS.lua
 Locales\ruRU.lua
+Client.lua
 Filters.lua
+Who.lua
 Scanner.lua
 Core.lua
 Settings.lua
+Window.lua

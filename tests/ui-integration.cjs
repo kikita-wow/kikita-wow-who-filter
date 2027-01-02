@@ -1,21 +1,26 @@
+// The window against the strict 3.3.5 frame model of the UI kit, with and without
+// KikitaWoWUI. A model, not the game client: looks must still be checked in WoW.
 const fs=require('fs'),path=require('path');
-const {lua,lauxlib,lualib,to_luastring}=require('fengari');
-const ui=path.resolve(process.argv[2] || path.join(__dirname,'../../kikita-wow-ui/KikitaWoWUI'));
+const ui=path.resolve(process.argv[2]||path.join(__dirname,'../../kikita-wow-ui'));
+const {lua,lauxlib,lualib,to_luastring}=require(path.join(ui,'node_modules/fengari'));
 const root=path.resolve(__dirname,'..');
-const L=lauxlib.luaL_newstate();lualib.luaL_openlibs(L);
-function run(source) {
-    if(lauxlib.luaL_dostring(L,to_luastring(source))!==lua.LUA_OK) throw Error(lua.lua_tojsstring(L,-1));
+const lines=file=>fs.readFileSync(file,'utf8').split(/\r?\n/).filter(x=>x.endsWith('.lua')&&!x.startsWith('#')).map(x=>x.replace(/\\/g,'/'));
+for(const installed of [false,true]) for(const theme of installed?['dark','light','blizzard']:['blizzard']) {
+    const L=lauxlib.luaL_newstate();lualib.luaL_openlibs(L);
+    const run=(code,name)=>{
+        if(lauxlib.luaL_loadbuffer(L,to_luastring(code),null,to_luastring('@'+name))!==lua.LUA_OK||lua.lua_pcall(L,0,0,0)!==lua.LUA_OK)
+            throw Error(lua.lua_tojsstring(L,-1));
+    };
+    const load=file=>run('local chunk=assert(load('+lua51(fs.readFileSync(file,'utf8'))+',"@'+path.basename(file)+'"));chunk("KikitaWoWWhoFilter",UF)',path.basename(file));
+    const lua51=text=>{let eq='=';while(text.includes(']'+eq+']'))eq+='=';return '['+eq+'[\n'+text+']'+eq+']';};
+    run(fs.readFileSync(path.join(ui,'tests/mock.lua'),'utf8'),'mock.lua');
+    run(fs.readFileSync(path.join(__dirname,'window.lua'),'utf8').split('--[[split]]')[0],'client');
+    if(installed) {
+        const kit=path.join(ui,'KikitaWoWUI');
+        for(const file of lines(path.join(kit,'KikitaWoWUI.toc')).filter(x=>!['Gallery.lua','SettingsWindow.lua','Transfer.lua','Settings.lua'].includes(x))) run(fs.readFileSync(path.join(kit,file),'utf8'),file);
+        run('KikitaUI.State.theme="'+theme+'"','theme');
+    }
+    for(const file of lines(path.join(root,'KikitaWoWWhoFilter.toc'))) load(path.join(root,file));
+    run(fs.readFileSync(path.join(__dirname,'window.lua'),'utf8').split('--[[split]]')[1],'window states');
+    console.log('PASS: window states, '+(installed?'KikitaWoWUI '+theme:'native fallback'));
 }
-run(fs.readFileSync(path.join(ui,'../../kikita-wow-ui/tests/mock.lua'),'utf8'));
-run("function UIDropDownMenu_Initialize(f,fn) f.initialize=fn end; function UIDropDownMenu_SetWidth() end; function UIDropDownMenu_SetText(f,t) f.text=t end; function UIDropDownMenu_CreateInfo() return {} end; function UIDropDownMenu_AddButton() end; function GetMapContinents() return 'Калимдор' end; function GetMapZones() return 'Оргриммар','Танарис' end; function GetRealZoneText() return 'Танарис' end; GameTooltip={IsShown=function() return false end}; function GetLocale() return 'ruRU' end; WhoFrame=CreateFrame('Frame','WhoFrame')");
-const toc=fs.readFileSync(path.join(ui,'KikitaWoWUI.toc'),'utf8').split(/\r?\n/);
-for(const file of toc.filter(x=>x.endsWith('.lua') && !['Gallery.lua','Transfer.lua','Settings.lua'].includes(x))) run(fs.readFileSync(path.join(ui,file),'utf8'));
-const consumers=['Lib/Locale.lua','Lib/Locale-enUS.lua','Lib/Locale-ruRU.lua','Locales/enUS.lua','Locales/ruRU.lua','Filters.lua','Settings.lua'].map(file=>"loadConsumer("+JSON.stringify(fs.readFileSync(path.join(root,file),'utf8'))+")").join("\n");
-for(const theme of ['blizzard','dark','light']) {
-    run("KikitaUI.State.theme='"+theme+"'; local UF={}; local function loadConsumer(source) return assert(load(source))('KikitaWoWWhoFilter',UF) end; "+consumers+
-    "; UF.current=UF.Copy(); UF.scan={rows={},status='idle',queries=0}; UF.Who={Stats=function() return {interval=2.5,retries=0} end}; UF.Apply=function() error('unexpected apply') end; UF.BuildSettings(); UF.OpenSettings(); assert(KikitaWoWUsersFilterWindow:IsShown()); UF.OpenSettings(); UF.UpdateBadge(); "+
-    "local dd=KikitaUI.Dropdown(UIParent,200,'old',nil,{{value='old',label='Old'}}); dd:SetItems({{value='new',label='New'}}); dd:SetValue('new'); assert(dd:GetValue()=='new'); "+
-    "local seg=KikitaUI.Segmented(UIParent,{{'a','A'},{'b','B'}},'a',nil,200);seg:SetValue('b');assert(seg:GetValue()=='b'); "+
-    "local range=KikitaUI.RangeSlider(UIParent,200,'Level',1,80,1,80);range:SetValues(10,50);local lo,hi=range:GetValues();assert(lo==10 and hi==50);KikitaWoWUsersFilterWindow:Hide(); UF.OpenSettings()");
-}
-console.log('PASS: Who consumer and UI setters in all three themes');

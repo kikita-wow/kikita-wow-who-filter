@@ -4,6 +4,8 @@ KikitaLocale.Shared.Add("ruRU",{
     ["ui.reloadCombat"]="Перезагрузка недоступна в бою",
     ["ui.key"]="Клавиша %s",
     ["ui.pressKey"]="Нажмите клавишу",
+    ["ui.keyNone"]="Не назначено",
+    ["ui.keyTitle"]="Клавиша",
     ["json.depth"]="Слишком глубокие данные",
     ["json.badNumber"]="Некорректное число",
     ["json.badType"]="Неподдерживаемый тип настроек: %s",

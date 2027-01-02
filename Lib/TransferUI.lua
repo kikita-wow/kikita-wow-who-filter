@@ -32,10 +32,10 @@ function UI.OpenTransferWindow(importing,onlyId)
         local f=UI.Dialog("KikitaWoWTransferWindow",T("transfer.title"),540,300)
         window=f
         local note=UI.Label(f,"",13,nil,"GameFontHighlightSmall")
-        note:SetPoint("TOPLEFT",16,-66);note:SetWidth(508);note:SetJustifyH("LEFT")
+        note:SetPoint("TOPLEFT",16,-78);note:SetWidth(508);note:SetJustifyH("LEFT")
         note:SetJustifyV("TOP");note:SetHeight(32)
         local area=UI.TextArea(f,508,140,240,"")
-        area:SetPoint("TOPLEFT",16,-104)
+        area:SetPoint("TOPLEFT",16,-116)
         f.box=area.editBox
         f.box:SetMaxLetters(65536)
         local report=UI.Label(f,"",12,nil,"GameFontHighlightSmall")
@@ -63,7 +63,7 @@ function UI.OpenTransferWindow(importing,onlyId)
         f.reload=reload
         local function layout()
             local statusHeight=report:IsShown() and math.min(72,math.max(22,report:GetStringHeight() or 22))+8 or 0
-            local y=104+area:GetHeight()+statusHeight+12
+            local y=116+area:GetHeight()+statusHeight+12
             apply:ClearAllPoints();apply:SetPoint("TOPLEFT",16,-y)
             reload:ClearAllPoints();reload:SetPoint("LEFT",apply,"RIGHT",8,0)
             f:SetHeight(y+34+16)

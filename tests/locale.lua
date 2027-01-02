@@ -23,6 +23,7 @@ local function object(name)
         Show=function(self) self.shown=true end,Hide=function(self) self.shown=false end,
         IsShown=function(self) return self.shown end,
         GetName=function(self) return self.name end,GetChildren=function() end,
+        GetParent=function(self) self.parent=self.parent or object();return self.parent end,
         GetFontString=function(self) self.font=self.font or object();return self.font end,
     }
     return setmetatable(o,{__index=function(_,key)
@@ -68,7 +69,7 @@ local function environment(locale)
     for _,frame in ipairs(events) do
         if frame.scripts.OnEvent then frame.scripts.OnEvent(frame,'PLAYER_LOGIN') end
     end
-    UF.OpenSettings();UF.UpdateScanControls()
+    UF.Open();UF.Render()
     env.KikitaSettingsIO.OpenTransfer(false,'who-filter')
     return env,UF
 end
@@ -80,9 +81,14 @@ local de,deUF=environment('deDE')
 assert(title(ru)==ruUF.L('addon.description') and title(ru)~=title(en),'ruRU is Russian')
 assert(title(de)==title(en) and deUF.L('button.apply')=='Apply','other clients fall back to English')
 assert(enUF.L('no.such.key')=='no.such.key','unknown key is not an error')
-assert(enUF.L('scan.running',1)=='Scanning: 1 query' and enUF.L('scan.running',2)=='Scanning: 2 queries','English plural')
-for n,form in pairs({[1]='запрос',[2]='запроса',[5]='запросов',[11]='запросов',[21]='запрос',[112]='запросов'}) do
-    assert(ruUF.L('scan.complete',n)=='Готово: '..n..' '..form,'Russian plural '..n)
+assert(ruUF.L('time.minutes',3)=='3 мин' and enUF.L('time.minutes',3)=='3 min','time left')
+assert(ruUF.L('status.progress',1,2,3)=='Найдено 1 из 2, показано 3','progress line')
+-- The game's ruRU fonts draw "?" for signs they lack (seen in game with the middle dot).
+for _,file in ipairs({'Locales/ruRU.lua','Locales/enUS.lua','Window.lua'}) do
+    local handle=assert(io.open(file,'rb'));local text=handle:read('*a');handle:close()
+    for _,sign in ipairs({'\194\183','\226\128\162','\226\134\146','\226\136\146'}) do
+        assert(not text:find(sign,1,true),file..': sign missing in game fonts')
+    end
 end
 ruUF.L.languages.ruRU.strings['button.apply']=nil
 assert(ruUF.L('button.apply')=='Apply','missing string comes from English')

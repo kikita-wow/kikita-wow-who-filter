@@ -4,6 +4,8 @@ KikitaLocale.Shared.Add("enUS",{
     ["ui.reloadCombat"]="Can't reload the UI in combat",
     ["ui.key"]="Key %s",
     ["ui.pressKey"]="Press a key",
+    ["ui.keyNone"]="Not set",
+    ["ui.keyTitle"]="Key",
     ["json.depth"]="Data is nested too deeply",
     ["json.badNumber"]="Invalid number",
     ["json.badType"]="Unsupported setting type: %s",
