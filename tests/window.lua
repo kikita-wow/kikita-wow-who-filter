@@ -145,3 +145,21 @@ assert(plan.apply() and UF.current.guild=="NO" and plan.rollback())
 assert(not UF.PrepareImport({minLevel=90},1))
 window:Hide();SlashCmdList.KIKITAUSERSFILTER()
 assert(window:IsShown() and KikitaAddonsRegistry["who-filter"].open)
+
+-- Stretching: the table follows, the size is the addon's own setting.
+local corner=window.grips.BOTTOMRIGHT
+UIParent:SetSize(1920,1080)
+local px,py,down=500,500,true
+IsMouseButtonDown=function() return down end
+GetCursorPosition=function() return px,py end
+local scale=window:GetEffectiveScale()
+corner.scripts.OnMouseDown(corner,"LeftButton")
+px,py=500+(1180-window:GetWidth())*scale,500-(766-window:GetHeight())*scale
+corner.scripts.OnUpdate(corner,.1)
+down=false;corner.scripts.OnUpdate(corner,.1)
+assert(KikitaWoWUsersFilterUI.width==1180 and KikitaWoWUsersFilterUI.height==766,"size saved")
+assert(window.table:GetWidth()==892 and window.table:GetHeight()==508,"table follows the window")
+assert(window.search:GetWidth()==784 and window.limit:GetWidth()==892,"header and caption follow")
+assert(window.table.headers[3]:GetWidth()>100 and window.table.headers[2]:GetWidth()==44,"text columns get wider")
+window:SetSize(880,566)
+assert(window.table:GetWidth()==592 and window.table.headers[3]:GetWidth()==100,"back to the built size")

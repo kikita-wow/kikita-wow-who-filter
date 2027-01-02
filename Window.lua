@@ -163,9 +163,11 @@ local function build()
         UF.Apply(draft)
         UF.SyncFilters()
     end,"primary")
-    label(L("transfer.caption"),LEFT,494,"textMuted")
-    button(L("button.export"),116,LEFT,516,function() KikitaSettingsIO.OpenTransfer(false,"who-filter") end)
-    button(L("button.import"),116,LEFT+124,516,function() KikitaSettingsIO.OpenTransfer(true,"who-filter") end)
+    -- These stay at the bottom edge when the window is stretched.
+    local function bottom(frame,x,y) frame:ClearAllPoints();frame:SetPoint("TOPLEFT",window,"BOTTOMLEFT",x,HEIGHT-y);return frame end
+    bottom(label(L("transfer.caption"),LEFT,494,"textMuted"),LEFT,494)
+    bottom(button(L("button.export"),116,LEFT,516,function() KikitaSettingsIO.OpenTransfer(false,"who-filter") end),LEFT,516)
+    bottom(button(L("button.import"),116,LEFT+124,516,function() KikitaSettingsIO.OpenTransfer(true,"who-filter") end),LEFT+124,516)
 
     window.search=place(UI.Search(window,MAIN-108,L("search.hint"),function(text) UF.nameToken=text end),RIGHT,76)
     window.search:SetMaxLetters(UF.client.nameLength)
@@ -187,17 +189,36 @@ local function build()
     hover:SetScript("OnLeave",function() GameTooltip:Hide() end)
 
     window.table=place(UI.Table(window,MAIN,308,{
-        {key="name",title=L("column.name"),width=108},
+        {key="name",title=L("column.name"),width=108,grow=1},
         {key="level",title=L("column.level"),width=44},
-        {key="class",title=L("column.class"),width=100,color=classColor},
-        {key="guild",title=L("column.guild"),width=120},
-        {key="zone",title=L("column.zone"),width=108},
+        {key="class",title=L("column.class"),width=100,color=classColor,grow=1},
+        {key="guild",title=L("column.guild"),width=120,grow=1},
+        {key="zone",title=L("column.zone"),width=108,grow=1},
         {key="race",title=L("column.race")},
     },{},nil,{sortKey="name",onMenu=menu}),RIGHT,196)
     buildEmpty(window.table)
 
     window.limit=label(L("filters.limit"),RIGHT,516,"textMuted")
     window.limit:SetWidth(MAIN);window.limit:SetJustifyH("LEFT")
+    bottom(window.limit,RIGHT,516)
+    -- Older kits have no stretching; the window then keeps its size.
+    if UI.Resizable then
+        window.main:ClearAllPoints();window.main:SetPoint("TOPRIGHT",window,"TOPRIGHT",-16,-76)
+        UI.Resizable(window,{
+            store=function()
+                KikitaWoWUsersFilterUI=KikitaWoWUsersFilterUI or {}
+                return KikitaWoWUsersFilterUI
+            end,
+            onResize=function(width,height)
+                local main=width-RIGHT-16
+                window.search:SetWidth(main-108)
+                window.progress:SetWidth(main);window.progress:Refresh()
+                window.alert:SetWidth(main);window.alert:Refresh()
+                hover:SetWidth(main);window.limit:SetWidth(main)
+                window.table:Resize(main,height-(HEIGHT-308))
+            end,
+        })
+    end
     window:HookScript("OnShow",function() UF.Refresh() end)
 end
 

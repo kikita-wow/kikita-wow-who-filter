@@ -7,7 +7,7 @@
 ## Version: 1.0.0
 ## X-Kikita-ID: who-filter
 ## X-Kikita-Settings-Version: 1
-## SavedVariables: KikitaWoWUsersFilterDB
+## SavedVariables: KikitaWoWUsersFilterDB, KikitaWoWUsersFilterUI
 
 Lib\Locale.lua
 Lib\Locale-enUS.lua

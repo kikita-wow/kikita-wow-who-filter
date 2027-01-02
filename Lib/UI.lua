@@ -324,6 +324,19 @@ function S.dialog(f)
     f:SetBackdropColor(.07,.06,.05,1)
 end
 function S.panel(f) dark(f,.6) end
+function S.grip(f)
+    local t=texture(f,"line","OVERLAY","Interface\\Buttons\\WHITE8X8")
+    t:ClearAllPoints();t:SetAllPoints(f)
+    t:SetVertexColor(1,.82,0,.9)
+end
+-- The stock border is only slightly rounded: a short bracket is enough.
+function S.gripcorner(f,s)
+    for _,part in ipairs({{"across",10,2},{"down",2,10}}) do
+        local t=texture(f,part[1],"OVERLAY","Interface\\Buttons\\WHITE8X8")
+        t:SetSize(part[2],part[3]);t:ClearAllPoints();t:SetPoint(s.at,f,s.at)
+        t:SetVertexColor(1,.82,0,.9)
+    end
+end
 function S.field(f,s)
     backdrop(f,false)
     f:SetBackdropColor(0,0,0,.75)
@@ -850,7 +863,7 @@ function UI.Input(parent,width,text,onChange,numeric,size)
         if native then
             UI.Isolate(box,"native")
             if box.kuiBackdrop then box:SetBackdrop(nil);box.kuiBackdrop=false end
-            eb:SetSize(width-inset,math.max(20,h-8));eb:SetPoint("LEFT",box,"LEFT",inset+4,0)
+            eb:SetSize(box:GetWidth()-inset,math.max(20,h-8));eb:SetPoint("LEFT",box,"LEFT",inset+4,0)
             eb:SetTextInsets(4,6,0,0)
             eb:SetFont(font,fontSize,flags or "");eb:SetTextColor(r or 1,g or 1,b or 1,s.error and .7 or a or 1)
             eb:SetShadowOffset(1,-1)
@@ -866,6 +879,7 @@ function UI.Input(parent,width,text,onChange,numeric,size)
         end
     end
     box.Refresh=paint
+    box:HookScript("OnSizeChanged",paint)
     focusable(box,eb,s,paint)
     eb:SetScript("OnEnterPressed",function(self) self:ClearFocus();if box.onEnter then box.onEnter(self:GetText()) end end)
     eb:SetScript("OnTextChanged",function(self,user)
@@ -1275,6 +1289,16 @@ local function virtualRows(parent,width,height,create,update)
         render()
     end
     scroll.Render=render
+    scroll.Resize=function(_,w,h)
+        width,height=w,h
+        visible=math.ceil(h/ROW)+1
+        scroll:SetSize(w,h)
+        content:SetSize(w-26,math.max(1,#data*ROW))
+        for i,row in ipairs(rows) do row:SetWidth(w-26);if i>visible then row:Hide() end end
+        scroll.scroll:UpdateScrollChildRect()
+        scroll:ScrollTo(scroll.scroll:GetVerticalScroll() or 0)
+        render()
+    end
     scroll.rows=rows
     return scroll
 end
@@ -1334,7 +1358,8 @@ function UI.List(parent,width,height,items,onSelect,opts)
     return list
 end
 
--- columns: {key,title,width,align,color=function(row) return {r,g,b} end}. rows: {{id,<key>=value}}. Clicking a header sorts.
+-- columns: {key,title,width,align,grow,color=function(row) return {r,g,b} end}. grow: share of
+-- the extra width after Resize (1 for columns without a width, 0 for the others). rows: {{id,<key>=value}}. Clicking a header sorts.
 function UI.Table(parent,width,height,columns,rows,onSelect,opts)
     opts=opts or {}
     local frame=UI.Frame("Frame",nil,parent)
@@ -1344,8 +1369,20 @@ function UI.Table(parent,width,height,columns,rows,onSelect,opts)
     local headers,body={},nil
     local fixed,flexible=0,0
     for _,c in ipairs(columns) do if c.width then fixed=fixed+c.width else flexible=flexible+1 end end
-    local widths={}
-    for i,c in ipairs(columns) do widths[i]=c.width or math.max(40,math.floor((width-26-fixed)/math.max(1,flexible))) end
+    local base,widths,grow,weight={},{},{},0
+    for i,c in ipairs(columns) do
+        base[i]=c.width or math.max(40,math.floor((width-26-fixed)/math.max(1,flexible)))
+        widths[i],grow[i]=base[i],c.grow or (c.width and 0 or 1)
+        weight=weight+grow[i]
+    end
+    local function place(row)
+        local offset=0
+        for i=1,#columns do
+            local cell=row.cells[i]
+            cell:SetPoint("LEFT",row,"LEFT",offset+8,0);cell:SetWidth(widths[i]-12)
+            offset=offset+widths[i]
+        end
+    end
     local function sorted()
         local out={}
         for i,row in ipairs(source) do out[i]=row end
@@ -1404,7 +1441,6 @@ function UI.Table(parent,width,height,columns,rows,onSelect,opts)
     body=virtualRows(frame,width,height-ROW,function(content,w)
         local row=newRow(content,w,event)
         row.cells={row.label}
-        local offset=0
         for i,column in ipairs(columns) do
             local cell=row.cells[i]
             if not cell then
@@ -1412,10 +1448,10 @@ function UI.Table(parent,width,height,columns,rows,onSelect,opts)
                 cell.kuiObject="GameFontHighlightSmall"
                 row.cells[i]=cell
             end
-            cell:SetPoint("LEFT",row,"LEFT",offset+8,0);cell:SetWidth(widths[i]-12);cell:SetHeight(14)
+            cell:SetHeight(14)
             cell:SetJustifyH(column.align or "LEFT")
-            offset=offset+widths[i]
         end
+        place(row)
         for _,event in ipairs({"OnEnter","OnLeave","OnMouseDown","OnMouseUp"}) do row:HookScript(event,tint) end
         UI.OnTheme(row,function() tint(row) end)
         return row
@@ -1429,6 +1465,20 @@ function UI.Table(parent,width,height,columns,rows,onSelect,opts)
     end)
     body:SetPoint("TOPLEFT",frame,"TOPLEFT",0,-ROW)
     frame.body,frame.headers=body,headers
+    local initial=width
+    frame.Resize=function(_,w,h)
+        frame:SetSize(w,h)
+        local extra,at=math.max(0,w-initial),0
+        for i,header in ipairs(headers) do
+            widths[i]=base[i]+(weight>0 and math.floor(extra*grow[i]/weight) or 0)
+            header:SetWidth(widths[i]);header:ClearAllPoints();header:SetPoint("TOPLEFT",frame,"TOPLEFT",at,0)
+            header.label:SetWidth(widths[i]-22)
+            header.Refresh()
+            at=at+widths[i]
+        end
+        for _,row in ipairs(body.rows) do place(row) end
+        body:Resize(w,h-ROW)
+    end
     frame.SetRows=function(_,nodes) source=nodes or {};refresh() end
     frame.GetSelected=function() return selected end
     frame.SetSort=function(_,key,asc) sortKey,ascending=key,asc~=false;refresh() end
@@ -1518,7 +1568,7 @@ function UI.Alert(parent,width,text,variant,opts)
         f.action:SetPoint("RIGHT",f,"RIGHT",-8,0)
     end
     local function fit()
-        f:SetSize(width,math.max(opts.action and 44 or 36,(f.label:GetStringHeight() or 12)+(f.title and 42 or 24)))
+        f:SetSize(f:GetWidth(),math.max(opts.action and 44 or 36,(f.label:GetStringHeight() or 12)+(f.title and 42 or 24)))
     end
     f.Set=function(_,t,v) f.label:SetText(t or "");s.variant=v or s.variant;paint();fit() end
     f:SetSize(width,36)
@@ -1852,6 +1902,146 @@ if not UI._scaleEvents then
     events:RegisterEvent("DISPLAY_SIZE_CHANGED")
     events:RegisterEvent("UI_SCALE_CHANGED")
     events:SetScript("OnEvent",function() UI.RefreshScale() end)
+end
+
+-- Edges and corners that stretch a window. Each lights the sides it moves.
+local GRIPS={
+    {"TOP",{"TOP"}},{"BOTTOM",{"BOTTOM"}},{"LEFT",{"LEFT"}},{"RIGHT",{"RIGHT"}},
+    {"TOPLEFT",{"TOP","LEFT"}},{"BOTTOMRIGHT",{"BOTTOM","RIGHT"}},
+    {"TOPRIGHT",{"TOP","RIGHT"}},{"BOTTOMLEFT",{"BOTTOM","LEFT"}},
+}
+local EDGE,CORNER,ROUND=6,12,10 -- ROUND: the radius of a dialog corner
+
+-- opts: store() -> the addon's own table for width and height, onResize(w,h),
+-- minWidth, minHeight (the size the window was built with by default).
+function UI.Resizable(f,opts)
+    opts=opts or {}
+    local minW,minH=opts.minWidth or f:GetWidth(),opts.minHeight or f:GetHeight()
+    local function screen(scale)
+        return math.max(minW,math.floor(UIParent:GetWidth()/scale)-16),
+            math.max(minH,math.floor(UIParent:GetHeight()/scale)-16)
+    end
+    local function clamp(v,low,high) return math.max(low,math.min(high,tonumber(v) or low)) end
+    local store=opts.store and opts.store()
+    if store and (store.width or store.height) then
+        local maxW,maxH=screen(UI.PixelScale())
+        f:SetSize(clamp(store.width,minW,maxW),clamp(store.height,minH,maxH))
+    end
+    local lines={}
+    for _,side in ipairs({"TOP","BOTTOM","LEFT","RIGHT"}) do
+        local line=UI.Frame("Frame",nil,f)
+        line:SetFrameLevel(f:GetFrameLevel()+29)
+        if side=="TOP" or side=="BOTTOM" then
+            line:SetHeight(2)
+            line:SetPoint(side.."LEFT",f,side.."LEFT",ROUND,0);line:SetPoint(side.."RIGHT",f,side.."RIGHT",-ROUND,0)
+        else
+            line:SetWidth(2)
+            line:SetPoint("TOP"..side,f,"TOP"..side,0,-ROUND);line:SetPoint("BOTTOM"..side,f,"BOTTOM"..side,0,ROUND)
+        end
+        local _,paint=UI.Widget(line,"grip")
+        UI.OnTheme(line,paint)
+        line:Hide()
+        lines[side]=line
+    end
+
+    -- The bend that joins the two lit sides of a corner.
+    local bends={}
+    for _,at in ipairs({"TOPLEFT","TOPRIGHT","BOTTOMLEFT","BOTTOMRIGHT"}) do
+        local bend=UI.Frame("Frame",nil,f)
+        bend:SetFrameLevel(f:GetFrameLevel()+29)
+        bend:SetSize(ROUND,ROUND);bend:SetPoint(at,f,at)
+        local s,paint=UI.Widget(bend,"gripcorner")
+        s.at=at
+        UI.OnTheme(bend,paint)
+        bend:Hide()
+        bends[at]=bend
+    end
+
+    -- The client's own StartSizing jumps when it misses the release of the
+    -- button (focus lost while dragging), so the size follows the cursor here.
+    local grips,sizing={},nil
+    -- A lit side includes the bends at both of its ends.
+    local function light(grip,on)
+        for _,side in ipairs(grip.sides) do if on then lines[side]:Show() else lines[side]:Hide() end end
+        for at,bend in pairs(bends) do
+            for _,side in ipairs(grip.sides) do
+                if at:find(side) then if on then bend:Show() else bend:Hide() end end
+            end
+        end
+    end
+    local function cursor()
+        local x,y=GetCursorPosition()
+        local scale=f:GetEffectiveScale()
+        return x/scale,y/scale
+    end
+    local function stop()
+        local grip=sizing
+        if not grip then return end
+        sizing=nil
+        grip:SetScript("OnUpdate",nil)
+        local saved=opts.store and opts.store()
+        if saved then saved.width,saved.height=math.floor(f:GetWidth()+.5),math.floor(f:GetHeight()+.5) end
+        if not MouseIsOver(grip) then light(grip,false) end
+    end
+    local function start(grip,point)
+        local left,top,w,h=f:GetLeft(),f:GetTop(),f:GetWidth(),f:GetHeight()
+        if not left or not top then return end
+        local x,y=cursor()
+        local maxW,maxH=screen(f:GetScale() or 1)
+        -- Anchored by the corner, the untouched sides stay where they are.
+        f:ClearAllPoints();f:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",left,top)
+        local lastW,lastH=w,h
+        sizing=grip;light(grip,true)
+        grip:SetScript("OnUpdate",function()
+            if not IsMouseButtonDown("LeftButton") then return stop() end
+            local nowX,nowY=cursor()
+            local dx,dy=nowX-x,nowY-y
+            local width,height=w,h
+            if point:find("RIGHT") then width=clamp(w+dx,minW,maxW) elseif point:find("LEFT") then width=clamp(w-dx,minW,maxW) end
+            if point:find("TOP") then height=clamp(h+dy,minH,maxH) elseif point:find("BOTTOM") then height=clamp(h-dy,minH,maxH) end
+            if width==lastW and height==lastH then return end
+            lastW,lastH=width,height
+            f:ClearAllPoints()
+            f:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",
+                point:find("LEFT") and left+w-width or left,point:find("TOP") and top+height-h or top)
+            f:SetSize(width,height)
+        end)
+    end
+    for _,def in ipairs(GRIPS) do
+        local point=def[1]
+        local grip=UI.Frame("Frame",nil,f)
+        grip.sides=def[2]
+        grip:SetFrameLevel(f:GetFrameLevel()+(#def[2]==2 and 31 or 30))
+        if #def[2]==2 then
+            grip:SetSize(CORNER,CORNER);grip:SetPoint(point,f,point)
+        elseif point=="TOP" or point=="BOTTOM" then
+            grip:SetHeight(EDGE)
+            grip:SetPoint(point.."LEFT",f,point.."LEFT",CORNER,0);grip:SetPoint(point.."RIGHT",f,point.."RIGHT",-CORNER,0)
+        else
+            grip:SetWidth(EDGE)
+            grip:SetPoint("TOP"..point,f,"TOP"..point,0,-CORNER);grip:SetPoint("BOTTOM"..point,f,"BOTTOM"..point,0,CORNER)
+        end
+        grip:EnableMouse(true)
+        grip:SetScript("OnEnter",function(self) if not sizing then light(self,true) end end)
+        grip:SetScript("OnLeave",function(self) if not sizing then light(self,false) end end)
+        grip:SetScript("OnMouseDown",function(self,button)
+            if button~="LeftButton" then return end
+            UI.FocusDialog(f)
+            start(self,point)
+        end)
+        grip:SetScript("OnMouseUp",stop)
+        grips[point]=grip
+    end
+    f:HookScript("OnHide",function()
+        stop()
+        for _,line in pairs(lines) do line:Hide() end
+        for _,bend in pairs(bends) do bend:Hide() end
+    end)
+    f.grips,f.bends=grips,bends
+    if opts.onResize then
+        f:HookScript("OnSizeChanged",function() opts.onResize(f:GetWidth(),f:GetHeight()) end)
+        opts.onResize(f:GetWidth(),f:GetHeight())
+    end
 end
 
 function UI.CaptureDialog(f)
