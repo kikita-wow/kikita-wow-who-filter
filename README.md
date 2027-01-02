@@ -1,6 +1,6 @@
 # Kikita WoW Who Filter
 
-Все игроки онлайн в одном окне: поиск, фильтры и приглашение в гильдию. WoW 3.3.5a, Interface 30300. Версия **1.0.1**, предварительный выпуск.
+Все игроки онлайн в одном окне: поиск, фильтры и приглашение в гильдию. WoW 3.3.5a, Interface 30300. Версия **1.0.2**, предварительный выпуск.
 
 **[Релизы менеджера для Windows](https://github.com/kikita-wow/kikita-wow-addon-manager/releases)** — выберите в нём Who Filter и Addon Center. [Релизы аддона](https://github.com/kikita-wow/kikita-wow-who-filter/releases).
 

@@ -1,5 +1,5 @@
 -- Generated native fallback from kikita-wow-ui. Do not edit this copy.
-if KikitaUI and KikitaUI.apiVersion==1 and (KikitaUI.revision or 1)>=5 then return end
+if KikitaUI and KikitaUI.apiVersion==1 and (KikitaUI.revision or 1)>=6 then return end
 -- An older standalone addon stays as it is; this copy gets its own table.
 if KikitaUI and KikitaUI.hasMedia then KikitaUI=nil end
 
@@ -13,7 +13,7 @@ local wasFallback=KikitaUI and KikitaUI.hasMedia==false
 KikitaUI=KikitaUI or {}
 local UI=KikitaUI
 UI.apiVersion=1
-UI.revision=5
+UI.revision=6
 UI.hasMedia=false
 
 UI.ADDON="KikitaWoWUI"
@@ -60,15 +60,18 @@ UI.PALETTES={
 
 function UI.CtrlH(size) return UI.SIZE[size or "md"] or UI.SIZE.md end
 
--- One kit unit is one screen pixel, as in the program and on the site: the game
+-- The size chosen in /kui. The factor scales whole windows, so controls,
+-- spacing and text grow together: md 34 becomes sm 28 or lg 40.
+UI.DENSITY={compact=28/34,normal=1,large=40/34}
+-- One kit unit is one screen pixel at size M, as in the program and on the site: the game
 -- stretches 768 units over the screen height. Screens taller than 1440 pixels
--- grow in proportion. The native skin keeps the size of the game's own windows.
+-- grow in proportion. The plain game look uses the same unit, so a window is
+-- the same size with and without the kit.
 function UI.PixelScale()
-    if UI.IsNative() then return 1 end
     local size=GetCVar and GetCVar("gxResolution")
     local height=size and tonumber(size:match("x(%d+)"))
     if not height or height<=0 then return 1 end
-    return math.max(1,height/1440)*768/(height*UIParent:GetEffectiveScale())
+    return (UI.DENSITY[UI.State.density] or 1)*math.max(1,height/1440)*768/(height*UIParent:GetEffectiveScale())
 end
 local scaled=UI._scaled or setmetatable({},{__mode="k"})
 UI._scaled=scaled
@@ -90,6 +93,19 @@ function UI.RefreshScale()
     for frame in pairs(scaled) do UI.ApplyScale(frame) end
 end
 function UI.IsNative() return not UI.hasMedia or UI.State.theme=="blizzard" end
+-- Icons by name: ours with the kit, the game's own without it.
+-- Every path here exists in the 3.3.5a client files; a missing one draws
+-- nothing and keeps whatever the texture showed before. {l,r,t,b} trims art.
+local STOCK={
+    sort={"Interface\\Buttons\\UI-RotationRight-Button-Up",.18,.82,.18,.82},
+    stop={"Interface\\Buttons\\UI-GroupLoot-Pass-Up"},
+    grid={"Interface\\Buttons\\UI-GuildButton-PublicNote-Up"},
+    gear={"Interface\\Icons\\INV_Misc_Gear_01",.08,.92,.08,.92},
+    lock={"Interface\\LFGFrame\\UI-LFG-ICON-LOCK",0,.72,0,.82},
+    x={"Interface\\Buttons\\UI-Panel-MinimizeButton-Up",.18,.82,.18,.82},
+}
+function UI.IconPath(name) return UI.IsNative() and (STOCK[name] and STOCK[name][1]) or UI.MEDIA..name end
+
 function UI.Pal() return UI.PALETTES[UI.State.theme] or UI.PALETTES.dark end
 function UI.SkinName() return UI.IsNative() and "native" or "kikita" end
 function UI.Skin() return UI.Skins[UI.SkinName()] end
@@ -101,6 +117,12 @@ function UI.NextName(prefix)
         name="KUI_"..prefix.."_"..UI._uid
     until not _G[name]
     return name
+end
+-- Puts the named icon on a texture, trimmed as the art needs.
+function UI.SetIconTexture(texture,name)
+    texture:SetTexture(UI.IconPath(name))
+    local art=UI.IsNative() and STOCK[name]
+    if art and art[2] then texture:SetTexCoord(art[2],art[3],art[4],art[5]) else texture:SetTexCoord(0,1,0,1) end
 end
 
 -- The only CreateFrame of the ecosystem. Clicking any control raises its dialog.
@@ -263,7 +285,7 @@ local function backdrop(frame,dialog,bg)
         bgFile=bg or TOOLTIP_BG,
         edgeFile=dialog and "Interface\\DialogFrame\\UI-DialogBox-Border" or TOOLTIP_EDGE,
         tile=true,tileSize=dialog and 32 or 16,edgeSize=dialog and 32 or 12,
-        insets=dialog and {left=11,right=12,top=12,bottom=11} or {left=3,right=3,top=3,bottom=3},
+        insets=dialog and {left=8,right=8,top=8,bottom=8} or {left=3,right=3,top=3,bottom=3},
     })
     frame:SetBackdropColor(1,1,1,1)
     frame:SetBackdropBorderColor(1,1,1,1)
@@ -305,6 +327,10 @@ end
 
 function S.text(fs)
     UI.StockFont(fs,fs.kuiObject)
+    -- The game's faces at the kit's sizes: its own 10 px would be unreadably
+    -- small at one unit per screen pixel.
+    local face,_,flags=fs:GetFont()
+    if face and fs.kuiSize then fs:SetFont(face,fs.kuiSize,flags) end
     local tone=fs.kuiTone
     if tone=="textMuted" then fs:SetTextColor(.7,.67,.6,1)
     elseif tone=="danger" then fs:SetTextColor(1,.3,.3,1)
@@ -313,7 +339,7 @@ function S.text(fs)
     elseif tone=="gold" then fs:SetTextColor(1,.82,0,1) end
 end
 
-function S.surface(frame) backdrop(frame,false) end
+function S.surface(frame) dark(frame,.6) end
 function S.divider(line)
     line:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-OnlineDivider")
     line:SetVertexColor(1,1,1,1)
@@ -349,6 +375,8 @@ function S.button(b,s)
     local label=b.label
     label:GetParent():ClearAllPoints();label:GetParent():SetAllPoints(b)
     UI.StockFont(label,s.disabled and "GameFontDisableSmall" or (s.hover or s.selected) and "GameFontHighlightSmall" or "GameFontNormalSmall")
+    local face,_,flags=label:GetFont()
+    if face then label:SetFont(face,12,flags) end
     if b.hint then UI.Text(b.hint,"textMuted",nil,"GameFontDisableSmall") end
     if s.style=="close" then
         local x=stock(b,"Button","UIPanelCloseButton")
@@ -436,7 +464,7 @@ function S.row(f,s)
 end
 
 function S.spinner(f)
-    local t=texture(f,"ring","ARTWORK","Interface\\Buttons\\UI-RefreshButton")
+    local t=texture(f,"ring","ARTWORK","Interface\\Buttons\\UI-RotationRight-Button-Up")
     t:SetAllPoints(f)
 end
 
@@ -461,6 +489,33 @@ function S.itemslot(f,s)
         edge:SetVertexColor(r,g,b,1)
     else edge:Hide() end
     f:SetAlpha(s.locked and .45 or 1)
+end
+
+-- The game's own slot art stays; only quality and the pin are added.
+function S.itemframe(f,s)
+    for _,get in ipairs({"GetNormalTexture","GetPushedTexture","GetHighlightTexture"}) do
+        local own=f[get](f)
+        if own then own:SetAlpha(1) end
+    end
+    local icon=_G[(f:GetName() or "").."IconTexture"]
+    if icon then icon:ClearAllPoints();icon:SetAllPoints(f) end
+    local mark=UI.Part(f,"native","pin",function()
+        local holder=UI.Frame("Frame",nil,f)
+        holder:SetAllPoints(f);holder:SetFrameLevel(f:GetFrameLevel()+3)
+        holder.edge=holder:CreateTexture(nil,"ARTWORK")
+        holder.edge:SetTexture("Interface\\Buttons\\UI-ActionButton-Border");holder.edge:SetBlendMode("ADD")
+        holder.edge:SetPoint("CENTER")
+        holder.lock=holder:CreateTexture(nil,"OVERLAY")
+        UI.SetIconTexture(holder.lock,"lock");holder.lock:SetSize(16,16);holder.lock:SetPoint("TOPLEFT",0,0)
+        return holder
+    end)
+    mark:Show()
+    mark.edge:SetSize(f:GetWidth()*1.7,f:GetHeight()*1.7)
+    local r,g,b
+    if s.selected then r,g,b=1,.82,0
+    elseif s.quality and s.quality>1 then r,g,b=GetItemQualityColor(s.quality) end
+    if r then mark.edge:SetVertexColor(r,g,b,1);mark.edge:Show() else mark.edge:Hide() end
+    if s.pinned then mark.lock:Show() else mark.lock:Hide() end
 end
 
 function S.progress(f,s)
@@ -601,16 +656,17 @@ local UI=KikitaUI
 -- Every clickable text control is this one. style: button, segment, tab, close, key.
 local function newButton(parent,opts)
     local h=opts.height or UI.CtrlH(opts.size)
-    local iconOnly=opts.iconOnly or (opts.iconTex and not opts.label)
+    local iconName=opts.iconName
+    local iconOnly=opts.iconOnly or ((opts.iconTex or iconName) and not opts.label)
     local b=UI.Frame("Button",nil,parent)
     b:SetSize(opts.width or (iconOnly and h or 120),h)
     local s,paint=UI.Widget(b,"button",{style=opts.style or "button",variant=opts.variant,size=opts.size,iconOnly=iconOnly})
     local over=UI.Overlay(b,2)
     b.label=over:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
     b.label:SetJustifyH("CENTER");b.label:SetJustifyV("MIDDLE");b.label:SetHeight(16)
-    if opts.iconTex then
+    if opts.iconTex or iconName then
         b.icon=over:CreateTexture(nil,"OVERLAY")
-        b.icon:SetTexture(opts.iconTex)
+        if opts.iconTex then b.icon:SetTexture(opts.iconTex) else UI.SetIconTexture(b.icon,iconName) end
         b.icon:SetSize(16,16)
     end
     if s.style=="key" then
@@ -647,6 +703,7 @@ local function newButton(parent,opts)
     end
     b.SetText=function(_,value) text=value or "";b.label:SetText(text);layout() end
     b.GetText=function() return text end
+    b.SetIcon=function(_,name) iconName=name;UI.SetIconTexture(b.icon,name) end
     b.SetSelected=function(_,v) s.selected=v and true or false;paint() end
     b.SetError=function(_,v) s.error=v and true or false;paint() end
     b:HookScript("OnSizeChanged",function() layout();paint() end)
@@ -657,7 +714,10 @@ local function newButton(parent,opts)
     end)
     b:SetText(text)
     if opts.disabled then s.disabled=true;b:Disable() end
-    UI.OnTheme(b,function() paint();layout() end)
+    UI.OnTheme(b,function()
+        if iconName then UI.SetIconTexture(b.icon,iconName) end
+        paint();layout()
+    end)
     if opts.badge then b.badge=UI.WithBadge(b,opts.badge,opts.badgeVariant) end
     return b
 end
@@ -1486,6 +1546,22 @@ function UI.Table(parent,width,height,columns,rows,onSelect,opts)
     return frame
 end
 
+-- Dresses an item button the game itself drives (bag slots), so using, equipping
+-- and dragging stay the game's own. Only textures change: no script is replaced.
+function UI.ItemFrame(b)
+    local s,paint=UI.Widget(b,"itemframe",{empty=true})
+    -- state: {empty,quality,selected,pinned}
+    b.SetState=function(_,state)
+        s.empty,s.quality,s.selected,s.pinned=state.empty,state.quality,state.selected,state.pinned
+        paint()
+    end
+    b:HookScript("OnEnter",function() s.hover=true;paint() end)
+    b:HookScript("OnLeave",function() s.hover=false;paint() end)
+    b:HookScript("OnHide",function() s.hover=false end)
+    UI.OnTheme(b,paint)
+    return b
+end
+
 -- A bag sized item button. It only shows an item and reports clicks.
 function UI.ItemSlot(parent,onClick,onMenu)
     local b=UI.Frame("Button",nil,parent)
@@ -1715,8 +1791,13 @@ function UI.Empty(parent,width,title,text,actionLabel,onAction,icon)
 end
 
 -- Which tooltip is drawn is the skin's choice.
+-- text may be a function: it is asked each time the tooltip opens.
 function UI.Tooltip(target,title,text)
-    target:HookScript("OnEnter",function(self) UI.Skin().showTooltip(self,title,text) end)
+    target:HookScript("OnEnter",function(self)
+        local body=text
+        if type(body)=="function" then body=body() end
+        UI.Skin().showTooltip(self,title,body)
+    end)
     local function hide() for _,skin in pairs(UI.Skins) do skin.hideTooltip() end end
     target:HookScript("OnLeave",hide)
     target:HookScript("OnMouseDown",hide)
@@ -1824,20 +1905,27 @@ end
 local function removeDialog(f)
     for i=#dialogs,1,-1 do if dialogs[i]==f then table.remove(dialogs,i) end end
 end
-local function setDialogLevel(dialog,level)
+-- The game has about 128 frame levels, and past the last one a window's shadow
+-- lands on its own face. So windows are stacked tightly, each taking only the
+-- levels its parts need. Returns the first level free above this window.
+local function setDialogLevel(dialog,base)
     local frames={}
     local function collect(frame)
         frames[#frames+1]={frame,frame:GetFrameLevel()}
         for _,child in ipairs({frame:GetChildren()}) do collect(child) end
     end
     collect(dialog)
-    local delta=level-frames[1][2]
-    for _,item in ipairs(frames) do item[1]:SetFrameLevel(math.max(0,item[2]+delta)) end
+    local low,high=frames[1][2],frames[1][2]
+    for _,item in ipairs(frames) do low,high=math.min(low,item[2]),math.max(high,item[2]) end
+    local delta=base-low
+    for _,item in ipairs(frames) do item[1]:SetFrameLevel(item[2]+delta) end
+    return high+delta+1
 end
 function UI.FocusDialog(f)
     if not f or not f:IsShown() or dialogs[#dialogs]==f then return end
     removeDialog(f);dialogs[#dialogs+1]=f
-    for i,d in ipairs(dialogs) do setDialogLevel(d,20+(i-1)*40) end
+    local base=1
+    for _,d in ipairs(dialogs) do base=setDialogLevel(d,base) end
     updateEscape()
 end
 local function ensureEscape()
@@ -1913,7 +2001,9 @@ local GRIPS={
 local EDGE,CORNER,ROUND=6,12,10 -- ROUND: the radius of a dialog corner
 
 -- opts: store() -> the addon's own table for width and height, onResize(w,h),
--- minWidth, minHeight (the size the window was built with by default).
+-- minWidth, minHeight (the size the window was built with by default),
+-- horizontal (only the width stretches: the height follows the contents),
+-- onStop() after the player releases a side.
 function UI.Resizable(f,opts)
     opts=opts or {}
     local minW,minH=opts.minWidth or f:GetWidth(),opts.minHeight or f:GetHeight()
@@ -1927,7 +2017,8 @@ function UI.Resizable(f,opts)
     local function load()
         local store=opts.store and opts.store()
         local maxW,maxH=screen(UI.PixelScale())
-        f:SetSize(clamp(store and store.width,minW,maxW),clamp(store and store.height,minH,maxH))
+        if opts.horizontal then f:SetWidth(clamp(store and store.width,minW,maxW))
+        else f:SetSize(clamp(store and store.width,minW,maxW),clamp(store and store.height,minH,maxH)) end
         UI.ApplyScale(f)
     end
     load()
@@ -1935,7 +2026,7 @@ function UI.Resizable(f,opts)
     local lines={}
     for _,side in ipairs({"TOP","BOTTOM","LEFT","RIGHT"}) do
         local line=UI.Frame("Frame",nil,f)
-        line:SetFrameLevel(f:GetFrameLevel()+29)
+        line:SetFrameLevel(f:GetFrameLevel()+14)
         if side=="TOP" or side=="BOTTOM" then
             line:SetHeight(2)
             line:SetPoint(side.."LEFT",f,side.."LEFT",ROUND,0);line:SetPoint(side.."RIGHT",f,side.."RIGHT",-ROUND,0)
@@ -1953,7 +2044,7 @@ function UI.Resizable(f,opts)
     local bends={}
     for _,at in ipairs({"TOPLEFT","TOPRIGHT","BOTTOMLEFT","BOTTOMRIGHT"}) do
         local bend=UI.Frame("Frame",nil,f)
-        bend:SetFrameLevel(f:GetFrameLevel()+29)
+        bend:SetFrameLevel(f:GetFrameLevel()+14)
         bend:SetSize(ROUND,ROUND);bend:SetPoint(at,f,at)
         local s,paint=UI.Widget(bend,"gripcorner")
         s.at=at
@@ -1987,6 +2078,7 @@ function UI.Resizable(f,opts)
         local saved=opts.store and opts.store()
         if saved then saved.width,saved.height=math.floor(f:GetWidth()+.5),math.floor(f:GetHeight()+.5) end
         if not MouseIsOver(grip) then light(grip,false) end
+        if opts.onStop then opts.onStop() end
     end
     local function start(grip,point)
         local left,top,w,h=f:GetLeft(),f:GetTop(),f:GetWidth(),f:GetHeight()
@@ -2004,19 +2096,22 @@ function UI.Resizable(f,opts)
             local width,height=w,h
             if point:find("RIGHT") then width=clamp(w+dx,minW,maxW) elseif point:find("LEFT") then width=clamp(w-dx,minW,maxW) end
             if point:find("TOP") then height=clamp(h+dy,minH,maxH) elseif point:find("BOTTOM") then height=clamp(h-dy,minH,maxH) end
+            -- A grid window keeps to whole columns while it is dragged.
+            if opts.snapWidth then width=opts.snapWidth(width) end
             if width==lastW and height==lastH then return end
             lastW,lastH=width,height
             f:ClearAllPoints()
             f:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",
                 point:find("LEFT") and left+w-width or left,point:find("TOP") and top+height-h or top)
-            f:SetSize(width,height)
+            if opts.horizontal then f:SetWidth(width) else f:SetSize(width,height) end
         end)
     end
     for _,def in ipairs(GRIPS) do
         local point=def[1]
+        if not opts.horizontal or point=="LEFT" or point=="RIGHT" then
         local grip=UI.Frame("Frame",nil,f)
         grip.sides=def[2]
-        grip:SetFrameLevel(f:GetFrameLevel()+(#def[2]==2 and 31 or 30))
+        grip:SetFrameLevel(f:GetFrameLevel()+(#def[2]==2 and 16 or 15))
         if #def[2]==2 then
             grip:SetSize(CORNER,CORNER);grip:SetPoint(point,f,point)
         elseif point=="TOP" or point=="BOTTOM" then
@@ -2036,6 +2131,7 @@ function UI.Resizable(f,opts)
         end)
         grip:SetScript("OnMouseUp",stop)
         grips[point]=grip
+        end
     end
     f:HookScript("OnHide",function()
         stop()
@@ -2043,6 +2139,9 @@ function UI.Resizable(f,opts)
         for _,bend in pairs(bends) do bend:Hide() end
     end)
     f.grips,f.bends=grips,bends
+    -- True while the player holds an edge. OnSizeChanged also comes, a frame
+    -- late, after the addon's own SetSize.
+    f.IsSizing=function() return sizing~=nil end
     if opts.onResize then
         f:HookScript("OnSizeChanged",function() opts.onResize(f:GetWidth(),f:GetHeight()) end)
         opts.onResize(f:GetWidth(),f:GetHeight())
